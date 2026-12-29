@@ -1,12 +1,12 @@
 use std::error::Error;
 
 use plotly::{
-    Bar, Candlestick, ImageFormat, Layout, Plot,
-    common::Title,
+    Bar, Candlestick, ImageFormat, Layout, Plot, Scatter,
+    common::{Mode, Title},
     layout::{Axis, GridPattern, LayoutGrid, RangeSlider},
 };
 
-use crate::stock;
+use crate::{indicator, stock};
 
 struct CandlestickRaw {
     timestamp: Vec<String>,
@@ -30,7 +30,25 @@ impl CandlestickRaw {
     }
 }
 
-pub fn export(file_path: &str, bars: &[stock::Bar]) -> Result<(), Box<dyn Error>> {
+struct IndicatorSeriesRaw {
+    timestamp: Vec<String>,
+    data: Vec<f32>,
+}
+
+impl IndicatorSeriesRaw {
+    fn new() -> Self {
+        IndicatorSeriesRaw {
+            timestamp: Vec::new(),
+            data: Vec::new(),
+        }
+    }
+}
+
+pub fn export(
+    file_path: &str,
+    bars: &[stock::Bar],
+    is: &[indicator::IndicatorSeries],
+) -> Result<(), Box<dyn Error>> {
     let mut cs = CandlestickRaw::new();
     for bar in bars {
         cs.timestamp
@@ -45,6 +63,17 @@ pub fn export(file_path: &str, bars: &[stock::Bar]) -> Result<(), Box<dyn Error>
     let candlestick =
         Candlestick::new(cs.timestamp.clone(), cs.open, cs.high, cs.low, cs.close).name("Price");
 
+    let mut is_raw = IndicatorSeriesRaw::new();
+    for p in is {
+        is_raw
+            .timestamp
+            .push(p.timestamp.format("%Y-%m-%d %H:%M:%S").to_string());
+        is_raw.data.push(p.data);
+    }
+    let indicator = Scatter::new(is_raw.timestamp, is_raw.data)
+        .mode(Mode::Lines)
+        .name("Indicator");
+
     let volume_bar = Bar::new(cs.timestamp, cs.volume)
         .name("Volume")
         .x_axis("x2")
@@ -52,6 +81,7 @@ pub fn export(file_path: &str, bars: &[stock::Bar]) -> Result<(), Box<dyn Error>
 
     let mut plot = Plot::new();
     plot.add_trace(Box::new(candlestick));
+    plot.add_trace(indicator);
     plot.add_trace(volume_bar);
 
     let layout = Layout::new()
