@@ -7,7 +7,7 @@ pub struct IndicatorSeries {
     pub data: f32,
 }
 
-pub fn ema(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
+fn ema(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
     let mut values: Vec<IndicatorSeries> = Vec::new();
     if period == 0 || data.len() < period {
         return values;
@@ -24,4 +24,44 @@ pub fn ema(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
         });
     }
     values
+}
+
+// Indicator : delta ( EMA short - EMA long )
+// Paramater : 短期EMA 10本 / 長期EMA 20本
+pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<IndicatorSeries> {
+    let ema_short = ema(10, data);
+    let ema_long = ema(20, data);
+
+    let mut short_iter = ema_short.into_iter().peekable();
+    let mut long_iter = ema_long.into_iter().peekable();
+    let mut prev_spread: Option<f32> = None;
+    let mut result = Vec::new();
+
+    while let (Some(s), Some(l)) = (short_iter.peek(), long_iter.peek()) {
+        match s.timestamp.cmp(&l.timestamp) {
+            std::cmp::Ordering::Less => {
+                short_iter.next();
+            }
+            std::cmp::Ordering::Greater => {
+                long_iter.next();
+            }
+            std::cmp::Ordering::Equal => {
+                let s = short_iter.next().unwrap();
+                let l = long_iter.next().unwrap();
+
+                let current_spread = s.data - l.data;
+
+                if let Some(prev) = prev_spread {
+                    result.push(IndicatorSeries {
+                        timestamp: l.timestamp,
+                        data: current_spread - prev,
+                    });
+                }
+
+                prev_spread = Some(current_spread);
+            }
+        }
+    }
+
+    result
 }

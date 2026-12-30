@@ -72,12 +72,14 @@ pub fn export(
     }
     let indicator = Scatter::new(is_raw.timestamp, is_raw.data)
         .mode(Mode::Lines)
-        .name("Indicator");
+        .name("Indicator")
+        .x_axis("x2")
+        .y_axis("y2");
 
     let volume_bar = Bar::new(cs.timestamp, cs.volume)
         .name("Volume")
-        .x_axis("x2")
-        .y_axis("y2");
+        .x_axis("x3")
+        .y_axis("y3");
 
     let mut plot = Plot::new();
     plot.add_trace(Box::new(candlestick));
@@ -88,7 +90,7 @@ pub fn export(
         .title("Price Movement & Volume")
         .grid(
             LayoutGrid::new()
-                .rows(2)
+                .rows(3)
                 .columns(1)
                 .pattern(GridPattern::Independent),
         )
@@ -97,8 +99,15 @@ pub fn export(
                 .domain(&[0.0, 1.0])
                 .range_slider(RangeSlider::new().visible(false)),
         )
-        .y_axis(Axis::new().title(Title::from("Price")).domain(&[0.30, 1.0]))
+        .x_axis2(Axis::new().matches("x"))
+        .x_axis3(Axis::new().matches("x"))
+        .y_axis(Axis::new().title(Title::from("Price")).domain(&[0.60, 1.0]))
         .y_axis2(
+            Axis::new()
+                .title(Title::from("EMA Spread Momentum"))
+                .domain(&[0.3, 0.55]),
+        )
+        .y_axis3(
             Axis::new()
                 .title(Title::from("Volume"))
                 .domain(&[0.0, 0.25]),
@@ -106,5 +115,5 @@ pub fn export(
         .show_legend(false);
     plot.set_layout(layout);
 
-    plot.write_image(file_path, ImageFormat::PNG, 1280, 1280, 1.0)
+    plot.write_image(file_path, ImageFormat::PNG, 2048, 1280, 1.0)
 }
