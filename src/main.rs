@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let bars = stock::load_from_csv("data/sample_2000.csv")?;
     let momentum = indicator::ema_spread_momentum(&bars);
 
-    let threshold = 0.005;
+    let threshold = 0.0011;
     let signals = signal::detect_signals(&bars, &momentum, threshold);
 
     let config = strategy::StrategyConfig {
@@ -26,6 +26,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     let summary = BacktestSummary::from_trades(&trades);
     summary.print_report();
     print_trade_history(&trades);
-    plot::export("outputs/sample.png", &bars, &momentum, threshold, &trades)?;
+    plot::export("outputs/percentage_price_oscillator.png", &bars, &momentum, threshold, &trades)?;
     Ok(())
 }

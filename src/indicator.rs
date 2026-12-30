@@ -59,7 +59,11 @@ pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
                 let s = short_iter.next().unwrap();
                 let l = long_iter.next().unwrap();
 
-                let current_spread = s.data - l.data;
+                let current_spread = if l.data != 0.0 {
+                    (s.data - l.data) / l.data
+                } else {
+                    0.0
+                };
 
                 if let Some(prev) = prev_spread {
                     result.push(SpreadMomentum {
