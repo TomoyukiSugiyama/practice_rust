@@ -10,7 +10,7 @@ use std::error::Error;
 use crate::position::{BacktestSummary, print_trade_history};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let bars = stock::load_from_csv("data/sample.csv")?;
+    let bars = stock::load_from_csv("data/sample_2000.csv")?;
     let momentum = indicator::ema_spread_momentum(&bars);
 
     let threshold = 0.005;
