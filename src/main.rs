@@ -1,23 +1,31 @@
 mod indicator;
 mod plot;
+mod position;
 mod signal;
 mod stock;
+mod strategy;
 
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let bars = stock::load_from_csv("data/sample.csv")?;
-    let indicator_series = indicator::ema_spread_momentum(&bars);
+    let momentum = indicator::ema_spread_momentum(&bars);
 
     let threshold = 0.005;
-    let signal = signal::detect_signals(&bars, &indicator_series, threshold);
+    let signals = signal::detect_signals(&bars, &momentum, threshold);
+
+    let config = strategy::StrategyConfig {
+        exit_threshold: 0.000,
+        stop_loss_pct: 0.01,
+    };
+    let trades = strategy::run_strategy(&bars, &momentum, &signals, &config);
 
     plot::export(
         "outputs/sample.png",
         &bars,
-        &indicator_series,
-        &signal,
+        &momentum,
         threshold,
+        &trades,
     )?;
     Ok(())
 }

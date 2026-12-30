@@ -10,7 +10,6 @@ pub enum SignalSide {
 pub struct TradeSignal {
     pub timestamp: DateTime<Utc>,
     pub side: SignalSide,
-    pub price: f64,
 }
 
 pub fn detect_signals(
@@ -40,19 +39,15 @@ pub fn detect_signals(
             continue;
         }
 
-        let offset = bar.close * 0.005;
-
         if prev.data <= threshold && curr.data > threshold {
             signals.push(TradeSignal {
                 timestamp: curr.timestamp,
                 side: SignalSide::Buy,
-                price: bar.low - offset,
             });
         } else if prev.data >= -threshold && curr.data < -threshold {
             signals.push(TradeSignal {
                 timestamp: curr.timestamp,
                 side: SignalSide::Sell,
-                price: bar.high + offset,
             });
         }
     }

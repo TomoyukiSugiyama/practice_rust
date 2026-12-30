@@ -2,11 +2,15 @@ use std::error::Error;
 
 use plotly::{
     Bar, Candlestick, ImageFormat, Layout, Plot, Scatter,
-    common::{DashType, Marker, MarkerSymbol, Mode, Title},
+    common::{DashType, Line, Marker, MarkerSymbol, Mode, Title},
     layout::{Axis, GridPattern, LayoutGrid, RangeSlider, Shape, ShapeLine, ShapeType},
 };
 
-use crate::{indicator, signal, stock};
+use crate::{
+    indicator,
+    position::{PositionSide, TradeRecord},
+    stock,
+};
 
 struct CandlestickRaw {
     timestamp: Vec<String>,
@@ -44,20 +48,24 @@ impl IndicatorSeriesRaw {
     }
 }
 
-struct SignalRaw {
+struct TradeRaw {
     buy_x: Vec<String>,
     buy_y: Vec<f64>,
     sell_x: Vec<String>,
     sell_y: Vec<f64>,
+    exit_x: Vec<String>,
+    exit_y: Vec<f64>,
 }
 
-impl SignalRaw {
+impl TradeRaw {
     fn new() -> Self {
-        SignalRaw {
+        TradeRaw {
             buy_x: Vec::new(),
             buy_y: Vec::new(),
             sell_x: Vec::new(),
             sell_y: Vec::new(),
+            exit_x: Vec::new(),
+            exit_y: Vec::new(),
         }
     }
 }
@@ -66,8 +74,8 @@ pub fn export(
     file_path: &str,
     bars: &[stock::Bar],
     is: &[indicator::IndicatorSeries],
-    signals: &[signal::TradeSignal],
     threshold: f64,
+    trades: &[TradeRecord],
 ) -> Result<(), Box<dyn Error>> {
     let mut cs = CandlestickRaw::new();
     for bar in bars {
@@ -83,37 +91,55 @@ pub fn export(
     let candlestick =
         Candlestick::new(cs.timestamp.clone(), cs.open, cs.high, cs.low, cs.close).name("Price");
 
-    let mut sig_raw = SignalRaw::new();
-    for sig in signals {
-        let ts = sig.timestamp.format("%Y-%m-%d %H:%M:%S").to_string();
-        match sig.side {
-            signal::SignalSide::Buy => {
-                sig_raw.buy_x.push(ts);
-                sig_raw.buy_y.push(sig.price);
+    let mut trade_raw = TradeRaw::new();
+    for t in trades {
+        let entry_ts = t.entry_time.format("%Y-%m-%d %H:%M:%S").to_string();
+        let exit_ts = t.exit_time.format("%Y-%m-%d %H:%M:%S").to_string();
+        let offset = t.entry_price * 0.005;
+
+        match t.side {
+            PositionSide::Long => {
+                trade_raw.buy_x.push(entry_ts);
+                trade_raw.buy_y.push(t.entry_price - offset);
             }
-            signal::SignalSide::Sell => {
-                sig_raw.sell_x.push(ts);
-                sig_raw.sell_y.push(sig.price);
+            PositionSide::Short => {
+                trade_raw.sell_x.push(entry_ts);
+                trade_raw.sell_y.push(t.entry_price + offset);
             }
         }
+
+        trade_raw.exit_x.push(exit_ts);
+        trade_raw.exit_y.push(t.exit_price);
     }
-    let buy_markers = Scatter::new(sig_raw.buy_x, sig_raw.buy_y)
+
+    let buy_markers = Scatter::new(trade_raw.buy_x, trade_raw.buy_y)
         .mode(Mode::Markers)
         .name("Buy")
         .marker(
             Marker::new()
                 .symbol(MarkerSymbol::TriangleUp)
-                .size(12)
-                .color("#00C853"),
+                .size(14)
+                .color("#00E676")
+                .line(Line::new().color("#000000").width(1.2)),
         );
-    let sell_markers = Scatter::new(sig_raw.sell_x, sig_raw.sell_y)
+    let sell_markers = Scatter::new(trade_raw.sell_x, trade_raw.sell_y)
         .mode(Mode::Markers)
         .name("Sell")
         .marker(
             Marker::new()
                 .symbol(MarkerSymbol::TriangleDown)
-                .size(12)
-                .color("#FF1744"),
+                .size(14)
+                .color("#FF1744")
+                .line(Line::new().color("#000000").width(1.2)),
+        );
+    let exit_markers = Scatter::new(trade_raw.exit_x, trade_raw.exit_y)
+        .mode(Mode::Markers)
+        .name("Exit")
+        .marker(
+            Marker::new()
+                .symbol(MarkerSymbol::X)
+                .size(11)
+                .color("#2962FF"),
         );
 
     let mut is_raw = IndicatorSeriesRaw::new();
@@ -138,6 +164,7 @@ pub fn export(
     plot.add_trace(Box::new(candlestick));
     plot.add_trace(buy_markers);
     plot.add_trace(sell_markers);
+    plot.add_trace(exit_markers);
     plot.add_trace(indicator);
     plot.add_trace(volume_bar);
 
