@@ -29,9 +29,9 @@ pub struct TradeRecord {
     pub entry_price: f64,
     pub exit_time: DateTime<Utc>,
     pub exit_price: f64,
+    pub net_pnl: f64,
     pub gross_pnl: f64,
     pub cost: f64,
-    pub pnl: f64,
     pub exit_reason: ExitReason,
 }
 
@@ -80,15 +80,15 @@ impl BacktestSummary {
                 PositionSide::Short => short_trades += 1,
             }
 
-            if t.pnl > 0.0 {
+            if t.net_pnl > 0.0 {
                 wins += 1;
-                gross_profit += t.pnl;
+                gross_profit += t.net_pnl;
             } else {
                 losses += 1;
-                gross_loss += t.pnl.abs();
+                gross_loss += t.net_pnl.abs();
             }
 
-            cumulative_pnl += t.pnl;
+            cumulative_pnl += t.net_pnl;
             if cumulative_pnl > peak_pnl {
                 peak_pnl = cumulative_pnl;
             }
@@ -190,7 +190,7 @@ pub fn print_trade_history(trades: &[TradeRecord]) {
             t.entry_price,
             t.exit_time.format("%H:%M"),
             t.exit_price,
-            t.pnl,
+            t.net_pnl,
             t.exit_reason
         );
     }

@@ -100,9 +100,9 @@ pub fn run_strategy(
                         entry_price,
                         exit_time: curr.timestamp,
                         exit_price,
+                        net_pnl,
                         gross_pnl,
                         cost: fee,
-                        pnl: net_pnl,
                         exit_reason,
                     });
                     state = PositionState::Flat;
@@ -137,9 +137,9 @@ pub fn run_strategy(
                         entry_price,
                         exit_time: curr.timestamp,
                         exit_price,
+                        net_pnl,
                         gross_pnl,
                         cost: fee,
-                        pnl: net_pnl,
                         exit_reason,
                     });
                     state = PositionState::Flat;
