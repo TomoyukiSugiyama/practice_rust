@@ -12,6 +12,22 @@ use crate::{
 pub struct StrategyConfig {
     pub exit_threshold: f64,
     pub stop_loss_pct: f64,
+    pub fee_rate: f64,
+    pub slippage_rate: f64,
+}
+
+impl StrategyConfig {
+    fn exec_buy_plice(&self, raw_price: f64) -> f64 {
+        raw_price * (1.0 + self.slippage_rate)
+    }
+
+    fn exec_sell_plice(&self, raw_price: f64) -> f64 {
+        raw_price * (1.0 - self.slippage_rate)
+    }
+
+    fn calc_round_trip_fee(&self, entry_exec: f64, exit_exec: f64) -> f64 {
+        (entry_exec + exit_exec) * self.fee_rate
+    }
 }
 
 pub fn run_strategy(
@@ -45,11 +61,11 @@ pub fn run_strategy(
                 if let Some(side) = signal_map.get(&curr.timestamp) {
                     state = match side {
                         SignalSide::Buy => PositionState::Long {
-                            entry_price: bar.close,
+                            entry_price: config.exec_buy_plice(bar.close),
                             entry_time: curr.timestamp,
                         },
                         SignalSide::Sell => PositionState::Short {
-                            entry_price: bar.close,
+                            entry_price: config.exec_sell_plice(bar.close),
                             entry_time: curr.timestamp,
                         },
                     };
@@ -64,7 +80,7 @@ pub fn run_strategy(
                 let is_momentum_exit = curr.momentum < config.exit_threshold;
 
                 if is_stop_loss || is_momentum_exit {
-                    let (exit_price, exit_reason) = if is_stop_loss {
+                    let (row_exit, exit_reason) = if is_stop_loss {
                         (
                             entry_price * (1.0 - config.stop_loss_pct),
                             ExitReason::StopLoss,
@@ -72,13 +88,21 @@ pub fn run_strategy(
                     } else {
                         (bar.close, ExitReason::MomentumExit)
                     };
+
+                    let exit_price = config.exec_sell_plice(row_exit);
+                    let gross_pnl = exit_price - entry_price;
+                    let fee = config.calc_round_trip_fee(entry_price, exit_price);
+                    let net_pnl = gross_pnl - fee;
+
                     trades.push(TradeRecord {
                         side: PositionSide::Long,
                         entry_time,
                         entry_price,
                         exit_time: curr.timestamp,
                         exit_price,
-                        pnl: exit_price - entry_price,
+                        gross_pnl,
+                        cost: fee,
+                        pnl: net_pnl,
                         exit_reason,
                     });
                     state = PositionState::Flat;
@@ -93,7 +117,7 @@ pub fn run_strategy(
                 let is_momentum_exit = curr.momentum > -config.exit_threshold;
 
                 if is_stop_loss || is_momentum_exit {
-                    let (exit_price, exit_reason) = if is_stop_loss {
+                    let (row_exit, exit_reason) = if is_stop_loss {
                         (
                             entry_price * (1.0 + config.stop_loss_pct),
                             ExitReason::StopLoss,
@@ -101,13 +125,21 @@ pub fn run_strategy(
                     } else {
                         (bar.close, ExitReason::MomentumExit)
                     };
+
+                    let exit_price = config.exec_buy_plice(row_exit);
+                    let gross_pnl = entry_price - exit_price;
+                    let fee = config.calc_round_trip_fee(entry_price, exit_price);
+                    let net_pnl = gross_pnl - fee;
+
                     trades.push(TradeRecord {
                         side: PositionSide::Short,
                         entry_time,
                         entry_price,
                         exit_time: curr.timestamp,
                         exit_price,
-                        pnl: entry_price - exit_price,
+                        gross_pnl,
+                        cost: fee,
+                        pnl: net_pnl,
                         exit_reason,
                     });
                     state = PositionState::Flat;

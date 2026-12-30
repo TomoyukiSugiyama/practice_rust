@@ -29,6 +29,8 @@ pub struct TradeRecord {
     pub entry_price: f64,
     pub exit_time: DateTime<Utc>,
     pub exit_price: f64,
+    pub gross_pnl: f64,
+    pub cost: f64,
     pub pnl: f64,
     pub exit_reason: ExitReason,
 }
@@ -40,7 +42,9 @@ pub struct BacktestSummary {
     pub wins: usize,
     pub losses: usize,
     pub win_rate: f64,
-    pub total_pnl: f64,
+    pub total_net_pnl: f64,
+    pub total_gross_pnl: f64,
+    pub total_fee: f64,
     pub gross_profit: f64,
     pub gross_loss: f64,
     pub profit_factor: f64,
@@ -64,7 +68,13 @@ impl BacktestSummary {
         let mut peak_pnl = 0.0;
         let mut max_drawdown = 0.0;
 
+        let mut total_gross_pnl = 0.0;
+        let mut total_fee = 0.0;
+
         for t in trades {
+            total_gross_pnl += t.gross_pnl;
+            total_fee += t.cost;
+
             match t.side {
                 PositionSide::Long => long_trades += 1,
                 PositionSide::Short => short_trades += 1,
@@ -88,7 +98,7 @@ impl BacktestSummary {
             }
         }
 
-        let total_pnl = gross_profit - gross_loss;
+        let total_net_pnl = gross_profit - gross_loss;
         let win_rate = if total_trades > 0 {
             (wins as f64 / total_trades as f64) * 100.0
         } else {
@@ -126,7 +136,9 @@ impl BacktestSummary {
             wins,
             losses,
             win_rate,
-            total_pnl,
+            total_net_pnl,
+            total_gross_pnl,
+            total_fee,
             gross_profit,
             gross_loss,
             profit_factor,
@@ -148,7 +160,9 @@ impl BacktestSummary {
         println!("Wins / Losses    : {} W / {} L", self.wins, self.losses);
         println!("Win Rate         : {:.2} %", self.win_rate);
         println!("----------------------------------------");
-        println!("Total PnL        : {:+.5}", self.total_pnl);
+        println!("Total Net PnL    : {:+.5}", self.total_net_pnl);
+        println!("  (Gross PnL)    : {:+.5}", self.total_gross_pnl);
+        println!("  (Total Fee)    : -{:.5}", self.total_fee);
         println!("Gross Profit     : +{:.5}", self.gross_profit);
         println!("Gross Loss       : -{:.5}", self.gross_loss);
         println!("Profit Factor    : {:.2}", self.profit_factor);
