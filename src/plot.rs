@@ -2,19 +2,19 @@ use std::error::Error;
 
 use plotly::{
     Bar, Candlestick, ImageFormat, Layout, Plot, Scatter,
-    common::{Mode, Title},
-    layout::{Axis, GridPattern, LayoutGrid, RangeSlider},
+    common::{DashType, Marker, MarkerSymbol, Mode, Title},
+    layout::{Axis, GridPattern, LayoutGrid, RangeSlider, Shape, ShapeLine, ShapeType},
 };
 
-use crate::{indicator, stock};
+use crate::{indicator, signal, stock};
 
 struct CandlestickRaw {
     timestamp: Vec<String>,
-    open: Vec<f32>,
-    high: Vec<f32>,
-    low: Vec<f32>,
-    close: Vec<f32>,
-    volume: Vec<f32>,
+    open: Vec<f64>,
+    high: Vec<f64>,
+    low: Vec<f64>,
+    close: Vec<f64>,
+    volume: Vec<f64>,
 }
 
 impl CandlestickRaw {
@@ -32,7 +32,7 @@ impl CandlestickRaw {
 
 struct IndicatorSeriesRaw {
     timestamp: Vec<String>,
-    data: Vec<f32>,
+    data: Vec<f64>,
 }
 
 impl IndicatorSeriesRaw {
@@ -44,10 +44,30 @@ impl IndicatorSeriesRaw {
     }
 }
 
+struct SignalRaw {
+    buy_x: Vec<String>,
+    buy_y: Vec<f64>,
+    sell_x: Vec<String>,
+    sell_y: Vec<f64>,
+}
+
+impl SignalRaw {
+    fn new() -> Self {
+        SignalRaw {
+            buy_x: Vec::new(),
+            buy_y: Vec::new(),
+            sell_x: Vec::new(),
+            sell_y: Vec::new(),
+        }
+    }
+}
+
 pub fn export(
     file_path: &str,
     bars: &[stock::Bar],
     is: &[indicator::IndicatorSeries],
+    signals: &[signal::TradeSignal],
+    threshold: f64,
 ) -> Result<(), Box<dyn Error>> {
     let mut cs = CandlestickRaw::new();
     for bar in bars {
@@ -63,6 +83,39 @@ pub fn export(
     let candlestick =
         Candlestick::new(cs.timestamp.clone(), cs.open, cs.high, cs.low, cs.close).name("Price");
 
+    let mut sig_raw = SignalRaw::new();
+    for sig in signals {
+        let ts = sig.timestamp.format("%Y-%m-%d %H:%M:%S").to_string();
+        match sig.side {
+            signal::SignalSide::Buy => {
+                sig_raw.buy_x.push(ts);
+                sig_raw.buy_y.push(sig.price);
+            }
+            signal::SignalSide::Sell => {
+                sig_raw.sell_x.push(ts);
+                sig_raw.sell_y.push(sig.price);
+            }
+        }
+    }
+    let buy_markers = Scatter::new(sig_raw.buy_x, sig_raw.buy_y)
+        .mode(Mode::Markers)
+        .name("Buy")
+        .marker(
+            Marker::new()
+                .symbol(MarkerSymbol::TriangleUp)
+                .size(12)
+                .color("#00C853"),
+        );
+    let sell_markers = Scatter::new(sig_raw.sell_x, sig_raw.sell_y)
+        .mode(Mode::Markers)
+        .name("Sell")
+        .marker(
+            Marker::new()
+                .symbol(MarkerSymbol::TriangleDown)
+                .size(12)
+                .color("#FF1744"),
+        );
+
     let mut is_raw = IndicatorSeriesRaw::new();
     for p in is {
         is_raw
@@ -76,15 +129,42 @@ pub fn export(
         .x_axis("x2")
         .y_axis("y2");
 
-    let volume_bar = Bar::new(cs.timestamp, cs.volume)
+    let volume_bar = Bar::new(cs.timestamp.clone(), cs.volume)
         .name("Volume")
         .x_axis("x3")
         .y_axis("y3");
 
     let mut plot = Plot::new();
     plot.add_trace(Box::new(candlestick));
+    plot.add_trace(buy_markers);
+    plot.add_trace(sell_markers);
     plot.add_trace(indicator);
     plot.add_trace(volume_bar);
+
+    let mut shapes = Vec::new();
+    if let (Some(first_ts), Some(last_ts)) = (cs.timestamp.first(), cs.timestamp.last()) {
+        shapes.push(create_hline_x2_y2(
+            first_ts,
+            last_ts,
+            0.0,
+            "#888888",
+            DashType::Dot,
+        ));
+        shapes.push(create_hline_x2_y2(
+            first_ts,
+            last_ts,
+            threshold,
+            "#00C853",
+            DashType::Dash,
+        ));
+        shapes.push(create_hline_x2_y2(
+            first_ts,
+            last_ts,
+            -threshold,
+            "#FF1744",
+            DashType::Dash,
+        ));
+    }
 
     let layout = Layout::new()
         .title("Price Movement & Volume")
@@ -112,8 +192,21 @@ pub fn export(
                 .title(Title::from("Volume"))
                 .domain(&[0.0, 0.25]),
         )
+        .shapes(shapes)
         .show_legend(false);
     plot.set_layout(layout);
 
     plot.write_image(file_path, ImageFormat::PNG, 2048, 1280, 1.0)
+}
+
+fn create_hline_x2_y2(x0: &str, x1: &str, y: f64, color: &'static str, dash: DashType) -> Shape {
+    Shape::new()
+        .shape_type(ShapeType::Line)
+        .x_ref("x2")
+        .y_ref("y2")
+        .x0(x0)
+        .x1(x1)
+        .y0(y)
+        .y1(y)
+        .line(ShapeLine::new().color(color).width(1.2).dash(dash))
 }

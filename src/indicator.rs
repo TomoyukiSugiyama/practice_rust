@@ -4,7 +4,7 @@ use crate::stock;
 
 pub struct IndicatorSeries {
     pub timestamp: DateTime<Utc>,
-    pub data: f32,
+    pub data: f64,
 }
 
 fn ema(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
@@ -13,13 +13,13 @@ fn ema(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
         return values;
     }
 
-    let mut ema = data.iter().take(period).map(|p| p.close).sum::<f32>() / period as f32;
+    let mut ema = data.iter().take(period).map(|p| p.close).sum::<f64>() / period as f64;
     values.push(IndicatorSeries {
         timestamp: data[period - 1].timestamp,
         data: ema,
     });
 
-    let smoothing = 2.0 / (period as f32 + 1.0);
+    let smoothing = 2.0 / (period as f64 + 1.0);
     for price in &data[period..] {
         ema = (price.close - ema) * smoothing + ema;
         values.push(IndicatorSeries {
@@ -38,7 +38,7 @@ pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<IndicatorSeries> {
 
     let mut short_iter = ema_short.into_iter().peekable();
     let mut long_iter = ema_long.into_iter().peekable();
-    let mut prev_spread: Option<f32> = None;
+    let mut prev_spread: Option<f64> = None;
     let mut result = Vec::new();
 
     while let (Some(s), Some(l)) = (short_iter.peek(), long_iter.peek()) {
