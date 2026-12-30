@@ -20,9 +20,10 @@ pub fn detect_signals(
     let mut signals = Vec::new();
     let mut bar_iter = bars.iter().peekable();
 
-    for win in momentum.windows(2) {
-        let prev = &win[0];
-        let curr = &win[1];
+    for win in momentum.windows(3) {
+        let prev1 = &win[0];
+        let prev2 = &win[1];
+        let curr = &win[2];
 
         while let Some(b) = bar_iter.peek() {
             if b.timestamp < curr.timestamp {
@@ -39,12 +40,12 @@ pub fn detect_signals(
             continue;
         }
 
-        if prev.data <= threshold && curr.data > threshold {
+        if prev2.data <= threshold && prev1.data > threshold && curr.data > threshold {
             signals.push(TradeSignal {
                 timestamp: curr.timestamp,
                 side: SignalSide::Buy,
             });
-        } else if prev.data >= -threshold && curr.data < -threshold {
+        } else if prev2.data >= -threshold && prev1.data < -threshold && curr.data < -threshold {
             signals.push(TradeSignal {
                 timestamp: curr.timestamp,
                 side: SignalSide::Sell,

@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let bars = stock::load_from_csv("data/sample.csv")?;
     let momentum = indicator::ema_spread_momentum(&bars);
 
-    let threshold = 0.005;
+    let threshold = 0.003;
     let signals = signal::detect_signals(&bars, &momentum, threshold);
 
     let config = strategy::StrategyConfig {
