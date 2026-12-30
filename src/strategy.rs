@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 
 use crate::{
     indicator,
-    position::{PositionSide, PositionState, TradeRecord},
+    position::{ExitReason, PositionSide, PositionState, TradeRecord},
     signal::{SignalSide, TradeSignal},
     stock,
 };
@@ -64,10 +64,13 @@ pub fn run_strategy(
                 let is_momentum_exit = curr.data < config.exit_threshold;
 
                 if is_stop_loss || is_momentum_exit {
-                    let exit_price = if is_stop_loss {
-                        entry_price * (1.0 - config.stop_loss_pct)
+                    let (exit_price, exit_reason) = if is_stop_loss {
+                        (
+                            entry_price * (1.0 - config.stop_loss_pct),
+                            ExitReason::StopLoss,
+                        )
                     } else {
-                        bar.close
+                        (bar.close, ExitReason::MomentumExit)
                     };
                     trades.push(TradeRecord {
                         side: PositionSide::Long,
@@ -76,6 +79,7 @@ pub fn run_strategy(
                         exit_time: curr.timestamp,
                         exit_price,
                         pnl: exit_price - entry_price,
+                        exit_reason,
                     });
                     state = PositionState::Flat;
                 }
@@ -89,10 +93,13 @@ pub fn run_strategy(
                 let is_momentum_exit = curr.data > -config.exit_threshold;
 
                 if is_stop_loss || is_momentum_exit {
-                    let exit_price = if is_stop_loss {
-                        entry_price * (1.0 + config.stop_loss_pct)
+                    let (exit_price, exit_reason) = if is_stop_loss {
+                        (
+                            entry_price * (1.0 + config.stop_loss_pct),
+                            ExitReason::StopLoss,
+                        )
                     } else {
-                        bar.close
+                        (bar.close, ExitReason::MomentumExit)
                     };
                     trades.push(TradeRecord {
                         side: PositionSide::Short,
@@ -101,6 +108,7 @@ pub fn run_strategy(
                         exit_time: curr.timestamp,
                         exit_price,
                         pnl: entry_price - exit_price,
+                        exit_reason,
                     });
                     state = PositionState::Flat;
                 }

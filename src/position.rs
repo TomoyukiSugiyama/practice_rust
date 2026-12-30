@@ -17,6 +17,12 @@ pub enum PositionState {
     },
 }
 
+#[derive(Debug)]
+pub enum ExitReason {
+    StopLoss,
+    MomentumExit,
+}
+
 pub struct TradeRecord {
     pub side: PositionSide,
     pub entry_time: DateTime<Utc>,
@@ -24,6 +30,7 @@ pub struct TradeRecord {
     pub exit_time: DateTime<Utc>,
     pub exit_price: f64,
     pub pnl: f64,
+    pub exit_reason: ExitReason,
 }
 
 pub struct BacktestSummary {
@@ -138,10 +145,7 @@ impl BacktestSummary {
             "Total Trades     : {} (Long: {}, Short: {})",
             self.total_trades, self.long_trades, self.short_trades
         );
-        println!(
-            "Wins / Losses    : {} W / {} L",
-            self.wins, self.losses
-        );
+        println!("Wins / Losses    : {} W / {} L", self.wins, self.losses);
         println!("Win Rate         : {:.2} %", self.win_rate);
         println!("----------------------------------------");
         println!("Total PnL        : {:+.5}", self.total_pnl);
@@ -157,7 +161,6 @@ impl BacktestSummary {
     }
 }
 
-
 pub fn print_trade_history(trades: &[TradeRecord]) {
     println!("\n--- Trade History ---");
     for (i, t) in trades.iter().enumerate() {
@@ -166,14 +169,15 @@ pub fn print_trade_history(trades: &[TradeRecord]) {
             PositionSide::Short => "SHORT",
         };
         println!(
-            "#{:02} [{}] {} ({:.4}) -> {} ({:.4}) | PnL: {:+.5}",
+            "#{:02} [{}] {} ({:.4}) -> {} ({:.4}) | PnL: {:+.5} [{:?}]",
             i + 1,
             side_str,
             t.entry_time.format("%H:%M"),
             t.entry_price,
             t.exit_time.format("%H:%M"),
             t.exit_price,
-            t.pnl
+            t.pnl,
+            t.exit_reason
         );
     }
 }

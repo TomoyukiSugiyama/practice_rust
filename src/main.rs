@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let config = strategy::StrategyConfig {
         exit_threshold: 0.000,
-        stop_loss_pct: 0.01,
+        stop_loss_pct: 0.025,
     };
     let trades = strategy::run_strategy(&bars, &momentum, &signals, &config);
     let summary = BacktestSummary::from_trades(&trades);
