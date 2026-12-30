@@ -16,7 +16,7 @@ pub struct StrategyConfig {
 
 pub fn run_strategy(
     bars: &[stock::Bar],
-    momentum: &[indicator::IndicatorSeries],
+    momentum: &[indicator::SpreadMomentum],
     signals: &[TradeSignal],
     config: &StrategyConfig,
 ) -> Vec<TradeRecord> {
@@ -61,7 +61,7 @@ pub fn run_strategy(
                 entry_time,
             } => {
                 let is_stop_loss = bar.low <= entry_price * (1.0 - config.stop_loss_pct);
-                let is_momentum_exit = curr.data < config.exit_threshold;
+                let is_momentum_exit = curr.momentum < config.exit_threshold;
 
                 if is_stop_loss || is_momentum_exit {
                     let (exit_price, exit_reason) = if is_stop_loss {
@@ -90,7 +90,7 @@ pub fn run_strategy(
                 entry_time,
             } => {
                 let is_stop_loss = bar.high >= entry_price * (1.0 + config.stop_loss_pct);
-                let is_momentum_exit = curr.data > -config.exit_threshold;
+                let is_momentum_exit = curr.momentum > -config.exit_threshold;
 
                 if is_stop_loss || is_momentum_exit {
                     let (exit_price, exit_reason) = if is_stop_loss {

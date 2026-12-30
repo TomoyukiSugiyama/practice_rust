@@ -73,7 +73,7 @@ impl TradeRaw {
 pub fn export(
     file_path: &str,
     bars: &[stock::Bar],
-    is: &[indicator::IndicatorSeries],
+    is: &[indicator::SpreadMomentum],
     threshold: f64,
     trades: &[TradeRecord],
 ) -> Result<(), Box<dyn Error>> {
@@ -147,7 +147,7 @@ pub fn export(
         is_raw
             .timestamp
             .push(p.timestamp.format("%Y-%m-%d %H:%M:%S").to_string());
-        is_raw.data.push(p.data);
+        is_raw.data.push(p.momentum);
     }
     let indicator = Scatter::new(is_raw.timestamp, is_raw.data)
         .mode(Mode::Lines)

@@ -30,9 +30,15 @@ fn ema(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
     values
 }
 
+pub struct SpreadMomentum {
+    pub timestamp: DateTime<Utc>,
+    pub spread: f64,
+    pub momentum: f64,
+}
+
 // Indicator : delta ( EMA short - EMA long )
 // Paramater : 短期EMA 10本 / 長期EMA 20本
-pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<IndicatorSeries> {
+pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
     let ema_short = ema(10, data);
     let ema_long = ema(20, data);
 
@@ -56,9 +62,10 @@ pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<IndicatorSeries> {
                 let current_spread = s.data - l.data;
 
                 if let Some(prev) = prev_spread {
-                    result.push(IndicatorSeries {
+                    result.push(SpreadMomentum {
                         timestamp: l.timestamp,
-                        data: current_spread - prev,
+                        spread: current_spread,
+                        momentum: current_spread - prev,
                     });
                 }
 

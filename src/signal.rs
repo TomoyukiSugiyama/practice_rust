@@ -14,7 +14,7 @@ pub struct TradeSignal {
 
 pub fn detect_signals(
     bars: &[stock::Bar],
-    momentum: &[indicator::IndicatorSeries],
+    momentum: &[indicator::SpreadMomentum],
     threshold: f64,
 ) -> Vec<TradeSignal> {
     let mut signals = Vec::new();
@@ -42,12 +42,20 @@ pub fn detect_signals(
             continue;
         }
 
-        if prev2.data <= threshold && prev1.data > threshold && curr.data > threshold {
+        if curr.spread > 0.0
+            && prev2.momentum <= threshold
+            && prev1.momentum > threshold
+            && curr.momentum > threshold
+        {
             signals.push(TradeSignal {
                 timestamp: curr.timestamp,
                 side: SignalSide::Buy,
             });
-        } else if prev2.data >= -threshold && prev1.data < -threshold && curr.data < -threshold {
+        } else if curr.spread < 0.0
+            && prev2.momentum >= -threshold
+            && prev1.momentum < -threshold
+            && curr.momentum < -threshold
+        {
             signals.push(TradeSignal {
                 timestamp: curr.timestamp,
                 side: SignalSide::Sell,
