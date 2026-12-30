@@ -14,6 +14,10 @@ fn ema(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
     }
 
     let mut ema = data.iter().take(period).map(|p| p.close).sum::<f32>() / period as f32;
+    values.push(IndicatorSeries {
+        timestamp: data[period - 1].timestamp,
+        data: ema,
+    });
 
     let smoothing = 2.0 / (period as f32 + 1.0);
     for price in &data[period..] {
