@@ -20,6 +20,8 @@ pub fn detect_signals(
     let mut signals = Vec::new();
     let mut bar_iter = bars.iter().peekable();
 
+    // windows(2) とするとスパイクによりシグナルが点灯するため
+    // 本数を増やしたことによりエントリーが遅れることがデメリット
     for win in momentum.windows(3) {
         let prev1 = &win[0];
         let prev2 = &win[1];
