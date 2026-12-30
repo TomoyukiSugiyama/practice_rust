@@ -37,10 +37,10 @@ pub struct SpreadMomentum {
 }
 
 // Indicator : delta ( EMA short - EMA long )
-// Paramater : 短期EMA 10本 / 長期EMA 20本
+// Paramater : 短期EMA 8本 / 長期EMA 21本
 pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
-    let ema_short = ema(10, data);
-    let ema_long = ema(20, data);
+    let ema_short = ema(8, data);
+    let ema_long = ema(21, data);
 
     let mut short_iter = ema_short.into_iter().peekable();
     let mut long_iter = ema_long.into_iter().peekable();
