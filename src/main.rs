@@ -7,6 +7,8 @@ mod strategy;
 
 use std::error::Error;
 
+use crate::position::{BacktestSummary, print_trade_history};
+
 fn main() -> Result<(), Box<dyn Error>> {
     let bars = stock::load_from_csv("data/sample.csv")?;
     let momentum = indicator::ema_spread_momentum(&bars);
@@ -19,13 +21,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         stop_loss_pct: 0.01,
     };
     let trades = strategy::run_strategy(&bars, &momentum, &signals, &config);
-
-    plot::export(
-        "outputs/sample.png",
-        &bars,
-        &momentum,
-        threshold,
-        &trades,
-    )?;
+    let summary = BacktestSummary::from_trades(&trades);
+    summary.print_report();
+    print_trade_history(&trades);
+    plot::export("outputs/sample.png", &bars, &momentum, threshold, &trades)?;
     Ok(())
 }
