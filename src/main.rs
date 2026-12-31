@@ -17,9 +17,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let threshold = 0.08;
     let signals = signal::detect_signals(&bars_5m, &momentum, threshold);
 
+    // TODO: Stop Loss は固定値で ATR を使っていない
     let config = strategy::StrategyConfig {
         exit_threshold: 0.000,
-        stop_loss_pct: 0.025,
+        stop_loss_pct: 0.035,
         fee_rate: 0.0005,
         slippage_rate: 0.0002,
     };

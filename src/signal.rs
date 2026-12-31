@@ -43,12 +43,14 @@ pub fn detect_signals(
         }
 
         let is_bottom_turn = prev1.momentum < -threshold
-        && prev2.momentum >= prev1.momentum
-        && prev1.momentum < curr.momentum;
+            && prev2.momentum >= prev1.momentum
+            && prev1.momentum < curr.momentum
+            && bar.close > bar.open;
 
         let is_top_turn = prev1.momentum > threshold
-        && prev2.momentum <= prev1.momentum
-        && prev1.momentum > curr.momentum;
+            && prev2.momentum <= prev1.momentum
+            && prev1.momentum > curr.momentum
+            && bar.close < bar.open;
 
         if is_bottom_turn {
             signals.push(TradeSignal {
