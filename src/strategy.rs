@@ -47,9 +47,10 @@ pub fn run_strategy(
     // ストップロスを回避するため、ゼロクロスではなく +/- 0.8% に設定
     let max_spread_pct = 0.008;
 
-    for win in momentum.windows(2) {
-        let prev = &win[0];
-        let curr = &win[1];
+    for win in momentum.windows(3) {
+        let prev2 = &win[0];
+        let prev1 = &win[1];
+        let curr = &win[2];
         while let Some(b) = bar_iter.peek() {
             if b.timestamp < curr.timestamp {
                 bar_iter.next();
@@ -83,7 +84,9 @@ pub fn run_strategy(
                 entry_time,
             } => {
                 let is_stop_loss = bar.low <= entry_price * (1.0 - config.stop_loss_pct);
-                let is_take_profit = curr.momentum > 0.06 && curr.momentum < prev.momentum;
+                let is_take_profit = curr.momentum > 0.06
+                    && prev2.momentum > prev1.momentum
+                    && prev1.momentum > curr.momentum;
                 let is_reverse_signal =
                     matches!(signal_map.get(&curr.timestamp), Some(SignalSide::Sell));
 
@@ -122,7 +125,9 @@ pub fn run_strategy(
                 entry_time,
             } => {
                 let is_stop_loss = bar.high >= entry_price * (1.0 + config.stop_loss_pct);
-                let is_take_profit = curr.momentum < -0.06 && curr.momentum > prev.momentum;
+                let is_take_profit = curr.momentum < -0.06
+                    && prev2.momentum < prev1.momentum
+                    && prev1.momentum < curr.momentum;
                 let is_reverse_signal =
                     matches!(signal_map.get(&curr.timestamp), Some(SignalSide::Buy));
 
