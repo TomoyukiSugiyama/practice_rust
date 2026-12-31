@@ -14,7 +14,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let bars_5m = stock::resample_bars(&bars, 5);
     let momentum = indicator::ema_spread_momentum(&bars_5m);
 
-    let threshold = 0.11;
+    let threshold = 0.08;
     let signals = signal::detect_signals(&bars_5m, &momentum, threshold);
 
     let config = strategy::StrategyConfig {

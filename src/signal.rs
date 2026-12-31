@@ -42,20 +42,20 @@ pub fn detect_signals(
             continue;
         }
 
-        if curr.spread > 0.0
-            && prev2.momentum <= threshold
-            && prev1.momentum > threshold
-            && curr.momentum > threshold
-        {
+        let is_bottom_turn = prev1.momentum < -threshold
+        && prev2.momentum >= prev1.momentum
+        && prev1.momentum < curr.momentum;
+
+        let is_top_turn = prev1.momentum > threshold
+        && prev2.momentum <= prev1.momentum
+        && prev1.momentum > curr.momentum;
+
+        if is_bottom_turn {
             signals.push(TradeSignal {
                 timestamp: curr.timestamp,
                 side: SignalSide::Buy,
             });
-        } else if curr.spread < 0.0
-            && prev2.momentum >= -threshold
-            && prev1.momentum < -threshold
-            && curr.momentum < -threshold
-        {
+        } else if is_top_turn {
             signals.push(TradeSignal {
                 timestamp: curr.timestamp,
                 side: SignalSide::Sell,

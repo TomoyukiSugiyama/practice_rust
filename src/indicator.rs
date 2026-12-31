@@ -110,7 +110,7 @@ pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
         }
     }
 
-    result
+    smooth_values(3, result)
 }
 
 pub fn atr(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
@@ -148,4 +148,20 @@ pub fn atr(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
     }
 
     values
+}
+
+fn smooth_values(period: usize, raw: Vec<SpreadMomentum>) -> Vec<SpreadMomentum> {
+    if period <= 1 || raw.is_empty() {
+        return raw;
+    }
+    let alpha = 2.0 / (period as f64 + 1.0);
+    let mut smoothed_mom = raw[0].momentum;
+    let mut result = Vec::with_capacity(raw.len());
+
+    for mut item in raw {
+        smoothed_mom = (item.momentum - smoothed_mom) * alpha + smoothed_mom;
+        item.momentum = smoothed_mom;
+        result.push(item);
+    }
+    result
 }
