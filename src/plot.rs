@@ -279,7 +279,7 @@ pub fn export(
         .show_legend(false);
     plot.set_layout(layout);
 
-    plot.write_image(file_path, ImageFormat::PNG, 2048, 1500, 1.0)
+    plot.write_image(file_path, ImageFormat::PNG, 8000, 1500, 1.0)
 }
 
 fn create_hline_x2_y2(x0: &str, x1: &str, y: f64, color: &'static str, dash: DashType) -> Shape {

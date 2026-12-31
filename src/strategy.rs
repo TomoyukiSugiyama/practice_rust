@@ -43,6 +43,10 @@ pub fn run_strategy(
     let mut trades = Vec::new();
     let mut bar_iter = bars.iter().peekable();
 
+    // 短期EMAと長期EMAのスプレッドのクロスを Exit 条件に設定
+    // ストップロスを回避するため、ゼロクロスではなく +/- 0.8% に設定
+    let max_spread_pct = 0.008;
+
     for curr in momentum {
         while let Some(b) = bar_iter.peek() {
             if b.timestamp < curr.timestamp {
@@ -77,9 +81,11 @@ pub fn run_strategy(
                 entry_time,
             } => {
                 let is_stop_loss = bar.low <= entry_price * (1.0 - config.stop_loss_pct);
-                let is_momentum_exit = curr.momentum < config.exit_threshold;
+                // let is_momentum_exit = curr.momentum < config.exit_threshold;
+                let is_trend_exit = curr.spread < max_spread_pct;
 
-                if is_stop_loss || is_momentum_exit {
+                // if is_stop_loss || is_momentum_exit {
+                if is_stop_loss || is_trend_exit {
                     let (row_exit, exit_reason) = if is_stop_loss {
                         (
                             entry_price * (1.0 - config.stop_loss_pct),
@@ -114,9 +120,11 @@ pub fn run_strategy(
                 entry_time,
             } => {
                 let is_stop_loss = bar.high >= entry_price * (1.0 + config.stop_loss_pct);
-                let is_momentum_exit = curr.momentum > -config.exit_threshold;
+                // let is_momentum_exit = curr.momentum > -config.exit_threshold;
+                let is_trend_exit = curr.spread > -max_spread_pct;
 
-                if is_stop_loss || is_momentum_exit {
+                // if is_stop_loss || is_momentum_exit {
+                if is_stop_loss || is_trend_exit {
                     let (row_exit, exit_reason) = if is_stop_loss {
                         (
                             entry_price * (1.0 + config.stop_loss_pct),
