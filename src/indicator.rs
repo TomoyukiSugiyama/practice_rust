@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 
 use crate::stock;
@@ -41,6 +43,12 @@ pub struct SpreadMomentum {
 pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
     let ema_short = ema(8, data);
     let ema_long = ema(21, data);
+    let atr_series = atr(14, data);
+
+    let atr_map: HashMap<DateTime<Utc>, f64> =
+        atr_series.into_iter().map(|a| (a.timestamp, a.data)).collect();
+    let close_map: HashMap<DateTime<Utc>, f64> =
+        data.iter().map(|b| (b.timestamp, b.close)).collect();
 
     let mut short_iter = ema_short.into_iter().peekable();
     let mut long_iter = ema_long.into_iter().peekable();
@@ -66,11 +74,29 @@ pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
                 };
 
                 if let Some(prev) = prev_spread {
-                    result.push(SpreadMomentum {
-                        timestamp: l.timestamp,
-                        spread: current_spread,
-                        momentum: current_spread - prev,
-                    });
+                    let raw_momentum_pct = current_spread - prev;
+
+                    if let (Some(&atr_val), Some(&close_val)) =
+                        (atr_map.get(&l.timestamp), close_map.get(&l.timestamp))
+                    {
+                        let atr_pct = if close_val > 0.0 {
+                            atr_val / close_val
+                        } else {
+                            0.0
+                        };
+
+                        let norm_momentum = if atr_pct > 0.0 {
+                            raw_momentum_pct / atr_pct
+                        } else {
+                            0.0
+                        };
+
+                        result.push(SpreadMomentum {
+                            timestamp: l.timestamp,
+                            spread: current_spread,
+                            momentum: norm_momentum,
+                        });
+                    }
                 }
 
                 prev_spread = Some(current_spread);
@@ -79,4 +105,41 @@ pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
     }
 
     result
+}
+
+pub fn atr(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
+    let mut values = Vec::new();
+    if period == 0 || data.len() <= period {
+        return values;
+    }
+
+    let mut trs = Vec::with_capacity(data.len() - 1);
+    for i in 1..data.len() {
+        let curr = &data[i];
+        let prev_close = data[i - 1].close;
+        let tr = (curr.high - curr.low)
+            .max((curr.high - prev_close).abs())
+            .max((curr.low - prev_close).abs());
+        trs.push((curr.timestamp, tr));
+    }
+
+    if trs.len() < period {
+        return values;
+    }
+
+    let mut atr = trs.iter().take(period).map(|(_, tr)| tr).sum::<f64>() / period as f64;
+    values.push(IndicatorSeries {
+        timestamp: trs[period - 1].0,
+        data: atr,
+    });
+
+    for &(ts, tr) in &trs[period..] {
+        atr = (atr * (period as f64 - 1.0) + tr) / period as f64;
+        values.push(IndicatorSeries {
+            timestamp: ts,
+            data: atr,
+        });
+    }
+
+    values
 }

@@ -10,10 +10,10 @@ use std::error::Error;
 use crate::position::{BacktestSummary, print_trade_history};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let bars = stock::load_from_csv("data/sample_2000.csv")?;
+    let bars = stock::load_from_csv("data/sample_10000.csv")?;
     let momentum = indicator::ema_spread_momentum(&bars);
 
-    let threshold = 0.0011;
+    let threshold = 0.11;
     let signals = signal::detect_signals(&bars, &momentum, threshold);
 
     let config = strategy::StrategyConfig {
@@ -26,6 +26,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     let summary = BacktestSummary::from_trades(&trades);
     summary.print_report();
     print_trade_history(&trades);
-    plot::export("outputs/percentage_price_oscillator.png", &bars, &momentum, threshold, &trades)?;
+    plot::export("outputs/ema_8_21_atr_norm_thr_14_10000.png", &bars, &momentum, threshold, &trades)?;
     Ok(())
 }
