@@ -43,14 +43,17 @@ pub fn run_strategy(
     let mut trades = Vec::new();
     let mut bar_iter = bars.iter().peekable();
 
-    // 短期EMAと長期EMAのスプレッドのクロスを Exit 条件に設定
-    // ストップロスを回避するため、ゼロクロスではなく +/- 0.8% に設定
-    let max_spread_pct = 0.008;
+    let mut cooldown_bars: usize = 0;
 
     for win in momentum.windows(3) {
         let prev2 = &win[0];
         let prev1 = &win[1];
         let curr = &win[2];
+
+        if cooldown_bars > 0 {
+            cooldown_bars -= 1;
+        }
+
         while let Some(b) = bar_iter.peek() {
             if b.timestamp < curr.timestamp {
                 bar_iter.next();
@@ -65,17 +68,19 @@ pub fn run_strategy(
 
         match state {
             PositionState::Flat => {
-                if let Some(side) = signal_map.get(&curr.timestamp) {
-                    state = match side {
-                        SignalSide::Buy => PositionState::Long {
-                            entry_price: config.exec_buy_plice(bar.close),
-                            entry_time: curr.timestamp,
-                        },
-                        SignalSide::Sell => PositionState::Short {
-                            entry_price: config.exec_sell_plice(bar.close),
-                            entry_time: curr.timestamp,
-                        },
-                    };
+                if cooldown_bars == 0 {
+                    if let Some(side) = signal_map.get(&curr.timestamp) {
+                        state = match side {
+                            SignalSide::Buy => PositionState::Long {
+                                entry_price: config.exec_buy_plice(bar.close),
+                                entry_time: curr.timestamp,
+                            },
+                            SignalSide::Sell => PositionState::Short {
+                                entry_price: config.exec_sell_plice(bar.close),
+                                entry_time: curr.timestamp,
+                            },
+                        };
+                    }
                 }
             }
 
@@ -92,6 +97,7 @@ pub fn run_strategy(
 
                 if is_stop_loss || is_take_profit || is_reverse_signal {
                     let (row_exit, exit_reason) = if is_stop_loss {
+                        cooldown_bars = 6;
                         (
                             entry_price * (1.0 - config.stop_loss_pct),
                             ExitReason::StopLoss,
@@ -133,6 +139,7 @@ pub fn run_strategy(
 
                 if is_stop_loss || is_take_profit || is_reverse_signal {
                     let (row_exit, exit_reason) = if is_stop_loss {
+                        cooldown_bars = 6;
                         (
                             entry_price * (1.0 + config.stop_loss_pct),
                             ExitReason::StopLoss,
