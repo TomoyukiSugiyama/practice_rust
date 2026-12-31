@@ -34,6 +34,8 @@ fn ema(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
 
 pub struct SpreadMomentum {
     pub timestamp: DateTime<Utc>,
+    pub ema_short: f64,
+    pub ema_long: f64,
     pub spread: f64,
     pub momentum: f64,
 }
@@ -45,8 +47,10 @@ pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
     let ema_long = ema(21, data);
     let atr_series = atr(14, data);
 
-    let atr_map: HashMap<DateTime<Utc>, f64> =
-        atr_series.into_iter().map(|a| (a.timestamp, a.data)).collect();
+    let atr_map: HashMap<DateTime<Utc>, f64> = atr_series
+        .into_iter()
+        .map(|a| (a.timestamp, a.data))
+        .collect();
     let close_map: HashMap<DateTime<Utc>, f64> =
         data.iter().map(|b| (b.timestamp, b.close)).collect();
 
@@ -93,6 +97,8 @@ pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
 
                         result.push(SpreadMomentum {
                             timestamp: l.timestamp,
+                            ema_short: s.data,
+                            ema_long: l.data,
                             spread: current_spread,
                             momentum: norm_momentum,
                         });

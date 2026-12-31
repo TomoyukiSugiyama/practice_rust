@@ -69,10 +69,10 @@ pub fn export(
     let candlestick =
         Candlestick::new(cs.timestamp.clone(), cs.open, cs.high, cs.low, cs.close).name("Price");
 
-        let mut buy = PlotData::new();
-        let mut sell = PlotData::new();
-        let mut exit = PlotData::new();
-        for t in trades {
+    let mut buy = PlotData::new();
+    let mut sell = PlotData::new();
+    let mut exit = PlotData::new();
+    for t in trades {
         let entry_ts = t.entry_time.format("%Y-%m-%d %H:%M:%S").to_string();
         let exit_ts = t.exit_time.format("%Y-%m-%d %H:%M:%S").to_string();
         let offset = t.entry_price * 0.005;
@@ -123,12 +123,27 @@ pub fn export(
         );
 
     let mut momentum_plot = PlotData::new();
+    let mut ema_short = PlotData::new();
+    let mut ema_long = PlotData::new();
     for m in momentum {
-        momentum_plot
-            .x
-            .push(m.timestamp.format("%Y-%m-%d %H:%M:%S").to_string());
+        let ts = m.timestamp.format("%Y-%m-%d %H:%M:%S").to_string();
+        momentum_plot.x.push(ts.clone());
         momentum_plot.y.push(m.momentum);
+
+        ema_short.x.push(ts.clone());
+        ema_short.y.push(m.ema_short);
+        ema_long.x.push(ts);
+        ema_long.y.push(m.ema_long);
     }
+    let ema_short = Scatter::new(ema_short.x, ema_short.y)
+        .mode(Mode::Lines)
+        .name("EMA Short")
+        .line(Line::new().color("#2979FF").width(1.5));
+    let ema_long = Scatter::new(ema_long.x, ema_long.y)
+        .mode(Mode::Lines)
+        .name("EMA Long")
+        .line(Line::new().color("#FF9100").width(1.5));
+
     let indicator = Scatter::new(momentum_plot.x, momentum_plot.y)
         .mode(Mode::Lines)
         .name("Indicator")
@@ -171,6 +186,8 @@ pub fn export(
     plot.add_trace(buy_markers);
     plot.add_trace(sell_markers);
     plot.add_trace(exit_markers);
+    plot.add_trace(ema_short);
+    plot.add_trace(ema_long);
     plot.add_trace(indicator);
     plot.add_trace(volume_bar);
     plot.add_trace(equity_curve);
