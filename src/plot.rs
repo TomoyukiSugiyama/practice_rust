@@ -12,7 +12,7 @@ use crate::{
     stock,
 };
 
-struct CandlestickRaw {
+struct CandlestickPlot {
     timestamp: Vec<String>,
     open: Vec<f64>,
     high: Vec<f64>,
@@ -21,9 +21,9 @@ struct CandlestickRaw {
     volume: Vec<f64>,
 }
 
-impl CandlestickRaw {
+impl CandlestickPlot {
     fn new() -> Self {
-        CandlestickRaw {
+        CandlestickPlot {
             timestamp: Vec::new(),
             open: Vec::new(),
             high: Vec::new(),
@@ -34,52 +34,16 @@ impl CandlestickRaw {
     }
 }
 
-struct IndicatorSeriesRaw {
-    timestamp: Vec<String>,
-    data: Vec<f64>,
+struct PlotData {
+    x: Vec<String>,
+    y: Vec<f64>,
 }
 
-impl IndicatorSeriesRaw {
+impl PlotData {
     fn new() -> Self {
-        IndicatorSeriesRaw {
-            timestamp: Vec::new(),
-            data: Vec::new(),
-        }
-    }
-}
-
-struct TradeRaw {
-    buy_x: Vec<String>,
-    buy_y: Vec<f64>,
-    sell_x: Vec<String>,
-    sell_y: Vec<f64>,
-    exit_x: Vec<String>,
-    exit_y: Vec<f64>,
-}
-
-impl TradeRaw {
-    fn new() -> Self {
-        TradeRaw {
-            buy_x: Vec::new(),
-            buy_y: Vec::new(),
-            sell_x: Vec::new(),
-            sell_y: Vec::new(),
-            exit_x: Vec::new(),
-            exit_y: Vec::new(),
-        }
-    }
-}
-
-struct EquityRaw {
-    equity_x: Vec<String>,
-    equity_y: Vec<f64>,
-}
-
-impl EquityRaw {
-    fn new() -> Self {
-        EquityRaw {
-            equity_x: Vec::new(),
-            equity_y: Vec::new(),
+        PlotData {
+            x: Vec::new(),
+            y: Vec::new(),
         }
     }
 }
@@ -87,11 +51,11 @@ impl EquityRaw {
 pub fn export(
     file_path: &str,
     bars: &[stock::Bar],
-    is: &[indicator::SpreadMomentum],
+    momentum: &[indicator::SpreadMomentum],
     threshold: f64,
     trades: &[TradeRecord],
 ) -> Result<(), Box<dyn Error>> {
-    let mut cs = CandlestickRaw::new();
+    let mut cs = CandlestickPlot::new();
     for bar in bars {
         cs.timestamp
             .push(bar.timestamp.format("%Y-%m-%d %H:%M:%S").to_string());
@@ -105,28 +69,30 @@ pub fn export(
     let candlestick =
         Candlestick::new(cs.timestamp.clone(), cs.open, cs.high, cs.low, cs.close).name("Price");
 
-    let mut trade_raw = TradeRaw::new();
-    for t in trades {
+        let mut buy = PlotData::new();
+        let mut sell = PlotData::new();
+        let mut exit = PlotData::new();
+        for t in trades {
         let entry_ts = t.entry_time.format("%Y-%m-%d %H:%M:%S").to_string();
         let exit_ts = t.exit_time.format("%Y-%m-%d %H:%M:%S").to_string();
         let offset = t.entry_price * 0.005;
 
         match t.side {
             PositionSide::Long => {
-                trade_raw.buy_x.push(entry_ts);
-                trade_raw.buy_y.push(t.entry_price - offset);
+                buy.x.push(entry_ts);
+                buy.y.push(t.entry_price - offset);
             }
             PositionSide::Short => {
-                trade_raw.sell_x.push(entry_ts);
-                trade_raw.sell_y.push(t.entry_price + offset);
+                sell.x.push(entry_ts);
+                sell.y.push(t.entry_price + offset);
             }
         }
 
-        trade_raw.exit_x.push(exit_ts);
-        trade_raw.exit_y.push(t.exit_price);
+        exit.x.push(exit_ts);
+        exit.y.push(t.exit_price);
     }
 
-    let buy_markers = Scatter::new(trade_raw.buy_x, trade_raw.buy_y)
+    let buy_markers = Scatter::new(buy.x, buy.y)
         .mode(Mode::Markers)
         .name("Buy")
         .marker(
@@ -136,7 +102,7 @@ pub fn export(
                 .color("#00E676")
                 .line(Line::new().color("#000000").width(1.2)),
         );
-    let sell_markers = Scatter::new(trade_raw.sell_x, trade_raw.sell_y)
+    let sell_markers = Scatter::new(sell.x, sell.y)
         .mode(Mode::Markers)
         .name("Sell")
         .marker(
@@ -146,7 +112,7 @@ pub fn export(
                 .color("#FF1744")
                 .line(Line::new().color("#000000").width(1.2)),
         );
-    let exit_markers = Scatter::new(trade_raw.exit_x, trade_raw.exit_y)
+    let exit_markers = Scatter::new(exit.x, exit.y)
         .mode(Mode::Markers)
         .name("Exit")
         .marker(
@@ -156,14 +122,14 @@ pub fn export(
                 .color("#2962FF"),
         );
 
-    let mut is_raw = IndicatorSeriesRaw::new();
-    for p in is {
-        is_raw
-            .timestamp
-            .push(p.timestamp.format("%Y-%m-%d %H:%M:%S").to_string());
-        is_raw.data.push(p.momentum);
+    let mut momentum_plot = PlotData::new();
+    for m in momentum {
+        momentum_plot
+            .x
+            .push(m.timestamp.format("%Y-%m-%d %H:%M:%S").to_string());
+        momentum_plot.y.push(m.momentum);
     }
-    let indicator = Scatter::new(is_raw.timestamp, is_raw.data)
+    let indicator = Scatter::new(momentum_plot.x, momentum_plot.y)
         .mode(Mode::Lines)
         .name("Indicator")
         .x_axis("x2")
@@ -174,20 +140,20 @@ pub fn export(
         .x_axis("x3")
         .y_axis("y3");
 
-    let mut equity_raw = EquityRaw::new();
+    let mut equity = PlotData::new();
     let mut cum_pnl = 0.0;
     for t in trades {
         cum_pnl += t.net_pnl;
-        equity_raw
-            .equity_x
+        equity
+            .x
             .push(t.exit_time.format("%Y-%m-%d %H:%M:%S").to_string());
-        equity_raw.equity_y.push(cum_pnl);
+        equity.y.push(cum_pnl);
     }
     if let Some(last_ts) = cs.timestamp.last() {
-        equity_raw.equity_x.push(last_ts.clone());
-        equity_raw.equity_y.push(cum_pnl);
+        equity.x.push(last_ts.clone());
+        equity.y.push(cum_pnl);
     }
-    let equity_curve = Scatter::new(equity_raw.equity_x, equity_raw.equity_y)
+    let equity_curve = Scatter::new(equity.x, equity.y)
         .mode(Mode::LinesMarkers)
         .name("Equity")
         .line(
