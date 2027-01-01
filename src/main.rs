@@ -5,32 +5,33 @@ mod position;
 mod signal;
 mod stock;
 mod strategy;
+mod backtest;
 
 use std::error::Error;
 
-use crate::{
-    config::StrategyParams,
-    position::{BacktestSummary, print_trade_history},
-};
+use crate::config::StrategyParams;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let params = StrategyParams::default();
-    let bars = stock::load_from_csv("data/sample_2000.csv")?;
+    let args: Vec<String> = std::env::args().collect();
+    let mode = args.get(1).map(|s| s.as_str()).unwrap_or("single");
+    let csv_path = args.get(2).map(|s| s.as_str()).unwrap_or("data/sample_2000.csv");
+
+    let bars = stock::load_from_csv(csv_path)?;
     let bars_5m = stock::resample_bars(&bars, 5);
-    let momentum = indicator::ema_spread_momentum(&bars_5m, &params);
+    let params = StrategyParams::default();
 
-    let signals = signal::detect_signals(&bars_5m, &momentum, &params);
-
-    let trades = strategy::run_strategy(&bars_5m, &momentum, &signals, &params);
-    let summary = BacktestSummary::from_trades(&trades);
-    summary.print_report(&params);
-    print_trade_history(&trades);
-    plot::export(
-        "outputs/ema_8_21_atr_norm_thr_11_2000.png",
-        &bars_5m,
-        &momentum,
-        &trades,
-        &params,
-    )?;
+    match mode {
+        "grid" => {
+            backtest::run_sensitivity(&bars_5m, &params);
+        }
+        "single" | _ => {
+            backtest::run_single(
+                &bars_5m,
+                &params,
+                "outputs/ema_8_21_atr_norm.png",
+            )?;
+        }
+    }
     Ok(())
 }
+
