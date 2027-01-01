@@ -100,7 +100,7 @@ pub fn run_strategy(
                 size,
             } => {
                 let is_stop_loss = bar.low <= entry_price * (1.0 - params.stop_loss_pct);
-                let is_take_profit = curr.momentum > 0.00
+                let is_take_profit = curr.momentum > params.take_profit_threshold
                     && prev2.momentum > prev1.momentum
                     && prev1.momentum > curr.momentum;
                 let is_reverse_signal =
@@ -146,7 +146,7 @@ pub fn run_strategy(
                 size,
             } => {
                 let is_stop_loss = bar.high >= entry_price * (1.0 + params.stop_loss_pct);
-                let is_take_profit = curr.momentum < -0.00
+                let is_take_profit = curr.momentum < -params.take_profit_threshold
                     && prev2.momentum < prev1.momentum
                     && prev1.momentum < curr.momentum;
                 let is_reverse_signal =

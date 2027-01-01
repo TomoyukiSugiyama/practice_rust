@@ -11,8 +11,8 @@ pub fn run_sensitivity(bars_5m: &[stock::Bar], base: &StrategyParams) {
     let momentum = indicator::ema_spread_momentum(bars_5m, base);
 
     let thresholds = [0.06, 0.07, 0.08, 0.09, 0.10];
-    let stop_losses = [0.025, 0.030, 0.035, 0.040];
-    let cooldowns = [4, 6, 8];
+    let stop_losses = [0.005, 0.010, 0.015, 0.020];
+    let cooldowns = [8, 16, 24];
 
     println!("Thresh | SL(%) | CD | Trades | WinRate |  NetPnL  |   PF  |  MaxDD");
     println!("---------------------------------------------------------------------");

@@ -30,7 +30,7 @@ impl Default for StrategyParams {
             min_atr_pct: 0.002,
             take_profit_threshold: 0.0525, // entry_threshold (0.07) * 75%
             stop_loss_pct: 0.01,
-            cooldown_bars: 16,
+            cooldown_bars: 16, // 1h20m : bar(5min) x 16
             fee_rate: 0.00,
             slippage_rate: 0.0002,
         }
