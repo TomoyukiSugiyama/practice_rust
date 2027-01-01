@@ -36,7 +36,6 @@ pub struct SpreadMomentum {
     pub timestamp: DateTime<Utc>,
     pub ema_short: f64,
     pub ema_long: f64,
-    pub spread: f64,
     pub momentum: f64,
 }
 
@@ -99,7 +98,6 @@ pub fn ema_spread_momentum(data: &[stock::Bar], params: &StrategyParams) -> Vec<
                             timestamp: l.timestamp,
                             ema_short: s.data,
                             ema_long: l.data,
-                            spread: current_spread,
                             momentum: norm_momentum,
                         });
                     }
