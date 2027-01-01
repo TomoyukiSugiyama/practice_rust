@@ -65,7 +65,7 @@ pub struct AccountConfig {
 impl Default for AccountConfig {
     fn default() -> Self {
         Self {
-            initial_capital: 10_000.0,
+            initial_capital: 20_000.0,
             target_anual_roi: 0.30,
             max_dd_limit_pct: 0.10,
             risk_per_trade_pct: 0.01,
