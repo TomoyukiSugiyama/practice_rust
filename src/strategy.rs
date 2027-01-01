@@ -3,38 +3,18 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 
 use crate::{
+    config::StrategyParams,
     indicator,
     position::{ExitReason, PositionSide, PositionState, TradeRecord},
     signal::{SignalSide, TradeSignal},
     stock,
 };
 
-pub struct StrategyConfig {
-    pub exit_threshold: f64,
-    pub stop_loss_pct: f64,
-    pub fee_rate: f64,
-    pub slippage_rate: f64,
-}
-
-impl StrategyConfig {
-    fn exec_buy_plice(&self, raw_price: f64) -> f64 {
-        raw_price * (1.0 + self.slippage_rate)
-    }
-
-    fn exec_sell_plice(&self, raw_price: f64) -> f64 {
-        raw_price * (1.0 - self.slippage_rate)
-    }
-
-    fn calc_round_trip_fee(&self, entry_exec: f64, exit_exec: f64) -> f64 {
-        (entry_exec + exit_exec) * self.fee_rate
-    }
-}
-
 pub fn run_strategy(
     bars: &[stock::Bar],
     momentum: &[indicator::SpreadMomentum],
     signals: &[TradeSignal],
-    config: &StrategyConfig,
+    params: &StrategyParams,
 ) -> Vec<TradeRecord> {
     let signal_map: HashMap<DateTime<Utc>, &SignalSide> =
         signals.iter().map(|s| (s.timestamp, &s.side)).collect();
@@ -72,11 +52,11 @@ pub fn run_strategy(
                     if let Some(side) = signal_map.get(&curr.timestamp) {
                         state = match side {
                             SignalSide::Buy => PositionState::Long {
-                                entry_price: config.exec_buy_plice(bar.close),
+                                entry_price: params.exec_buy_plice(bar.close),
                                 entry_time: curr.timestamp,
                             },
                             SignalSide::Sell => PositionState::Short {
-                                entry_price: config.exec_sell_plice(bar.close),
+                                entry_price: params.exec_sell_plice(bar.close),
                                 entry_time: curr.timestamp,
                             },
                         };
@@ -88,7 +68,7 @@ pub fn run_strategy(
                 entry_price,
                 entry_time,
             } => {
-                let is_stop_loss = bar.low <= entry_price * (1.0 - config.stop_loss_pct);
+                let is_stop_loss = bar.low <= entry_price * (1.0 - params.stop_loss_pct);
                 let is_take_profit = curr.momentum > 0.06
                     && prev2.momentum > prev1.momentum
                     && prev1.momentum > curr.momentum;
@@ -99,16 +79,16 @@ pub fn run_strategy(
                     let (row_exit, exit_reason) = if is_stop_loss {
                         cooldown_bars = 6;
                         (
-                            entry_price * (1.0 - config.stop_loss_pct),
+                            entry_price * (1.0 - params.stop_loss_pct),
                             ExitReason::StopLoss,
                         )
                     } else {
                         (bar.close, ExitReason::MomentumExit)
                     };
 
-                    let exit_price = config.exec_sell_plice(row_exit);
+                    let exit_price = params.exec_sell_plice(row_exit);
                     let gross_pnl = exit_price - entry_price;
-                    let fee = config.calc_round_trip_fee(entry_price, exit_price);
+                    let fee = params.calc_round_trip_fee(entry_price, exit_price);
                     let net_pnl = gross_pnl - fee;
 
                     trades.push(TradeRecord {
@@ -130,7 +110,7 @@ pub fn run_strategy(
                 entry_price,
                 entry_time,
             } => {
-                let is_stop_loss = bar.high >= entry_price * (1.0 + config.stop_loss_pct);
+                let is_stop_loss = bar.high >= entry_price * (1.0 + params.stop_loss_pct);
                 let is_take_profit = curr.momentum < -0.06
                     && prev2.momentum < prev1.momentum
                     && prev1.momentum < curr.momentum;
@@ -141,16 +121,16 @@ pub fn run_strategy(
                     let (row_exit, exit_reason) = if is_stop_loss {
                         cooldown_bars = 6;
                         (
-                            entry_price * (1.0 + config.stop_loss_pct),
+                            entry_price * (1.0 + params.stop_loss_pct),
                             ExitReason::StopLoss,
                         )
                     } else {
                         (bar.close, ExitReason::MomentumExit)
                     };
 
-                    let exit_price = config.exec_buy_plice(row_exit);
+                    let exit_price = params.exec_buy_plice(row_exit);
                     let gross_pnl = entry_price - exit_price;
-                    let fee = config.calc_round_trip_fee(entry_price, exit_price);
+                    let fee = params.calc_round_trip_fee(entry_price, exit_price);
                     let net_pnl = gross_pnl - fee;
 
                     trades.push(TradeRecord {

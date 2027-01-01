@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 
-use crate::{indicator, stock};
+use crate::{config::StrategyParams, indicator, stock};
 
 pub enum SignalSide {
     Buy,
@@ -15,7 +15,7 @@ pub struct TradeSignal {
 pub fn detect_signals(
     bars: &[stock::Bar],
     momentum: &[indicator::SpreadMomentum],
-    threshold: f64,
+    params: &StrategyParams
 ) -> Vec<TradeSignal> {
     let mut signals = Vec::new();
     let mut bar_iter = bars.iter().peekable();
@@ -42,12 +42,12 @@ pub fn detect_signals(
             continue;
         }
 
-        let is_bottom_turn = prev1.momentum < -threshold
+        let is_bottom_turn = prev1.momentum < -params.entry_threshold
             && prev2.momentum >= prev1.momentum
             && prev1.momentum < curr.momentum
             && bar.close > bar.open;
 
-        let is_top_turn = prev1.momentum > threshold
+        let is_top_turn = prev1.momentum > params.entry_threshold
             && prev2.momentum <= prev1.momentum
             && prev1.momentum > curr.momentum
             && bar.close < bar.open;

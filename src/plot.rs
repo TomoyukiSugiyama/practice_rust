@@ -7,9 +7,7 @@ use plotly::{
 };
 
 use crate::{
-    indicator,
-    position::{PositionSide, TradeRecord},
-    stock,
+    config::StrategyParams, indicator, position::{PositionSide, TradeRecord}, stock,
 };
 
 struct CandlestickPlot {
@@ -52,8 +50,8 @@ pub fn export(
     file_path: &str,
     bars: &[stock::Bar],
     momentum: &[indicator::SpreadMomentum],
-    threshold: f64,
     trades: &[TradeRecord],
+    params: &StrategyParams
 ) -> Result<(), Box<dyn Error>> {
     let mut cs = CandlestickPlot::new();
     for bar in bars {
@@ -204,14 +202,14 @@ pub fn export(
         shapes.push(create_hline_x2_y2(
             first_ts,
             last_ts,
-            threshold,
+            params.entry_threshold,
             "#00C853",
             DashType::Dash,
         ));
         shapes.push(create_hline_x2_y2(
             first_ts,
             last_ts,
-            -threshold,
+            -params.entry_threshold,
             "#FF1744",
             DashType::Dash,
         ));

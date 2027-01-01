@@ -1,5 +1,7 @@
 use chrono::{DateTime, Utc};
 
+use crate::config::StrategyParams;
+
 pub enum PositionSide {
     Long,
     Short,
@@ -149,7 +151,21 @@ impl BacktestSummary {
         }
     }
 
-    pub fn print_report(&self) {
+    pub fn print_report(&self, params: &StrategyParams) {
+        println!("========================================");
+        println!("            Strategy Params             ");
+        println!("========================================");
+        println!("EMA Short Period      : {}", params.ema_short_period);
+        println!("EMA Long Period       : {}", params.ema_long_period);
+        println!("ATR Period            : {}", params.atr_period);
+        println!("Smooth Period         : {}", params.smooth_period);
+        println!("Entry Threshold       : {:.5}", params.entry_threshold);
+        println!("Take Profit Threshold : {:.5}", params.take_profit_threshold);
+        println!("Stop Loss             : {:.2} %", params.stop_loss_pct * 100.0);
+        println!("Cooldown Bars         : {}", params.cooldown_bars);
+        println!("Fee Rate              : {:.3} %", params.fee_rate * 100.0);
+        println!("Slippage Rate         : {:.3} %", params.slippage_rate * 100.0);
+
         println!("========================================");
         println!("        BACKTEST SUMMARY REPORT         ");
         println!("========================================");

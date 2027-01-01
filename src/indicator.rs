@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 
-use crate::stock;
+use crate::{config::StrategyParams, stock};
 
 pub struct IndicatorSeries {
     pub timestamp: DateTime<Utc>,
@@ -42,10 +42,10 @@ pub struct SpreadMomentum {
 
 // Indicator : delta ( EMA short - EMA long )
 // Paramater : 短期EMA 8本 / 長期EMA 21本
-pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
-    let ema_short = ema(8, data);
-    let ema_long = ema(21, data);
-    let atr_series = atr(14, data);
+pub fn ema_spread_momentum(data: &[stock::Bar], params: &StrategyParams) -> Vec<SpreadMomentum> {
+    let ema_short = ema(params.ema_short_period, data);
+    let ema_long = ema(params.ema_long_period, data);
+    let atr_series = atr(params.atr_period, data);
 
     let atr_map: HashMap<DateTime<Utc>, f64> = atr_series
         .into_iter()
@@ -110,7 +110,7 @@ pub fn ema_spread_momentum(data: &[stock::Bar]) -> Vec<SpreadMomentum> {
         }
     }
 
-    smooth_values(3, result)
+    smooth_values(params.smooth_period, result)
 }
 
 pub fn atr(period: usize, data: &[stock::Bar]) -> Vec<IndicatorSeries> {
