@@ -15,7 +15,7 @@ pub struct TradeSignal {
 pub fn detect_signals(
     bars: &[stock::Bar],
     momentum: &[indicator::SpreadMomentum],
-    params: &StrategyParams
+    params: &StrategyParams,
 ) -> Vec<TradeSignal> {
     let mut signals = Vec::new();
     let mut bar_iter = bars.iter().peekable();
@@ -23,8 +23,8 @@ pub fn detect_signals(
     // windows(2) とするとスパイクによりシグナルが点灯するため
     // 本数を増やしたことによりエントリーが遅れることがデメリット
     for win in momentum.windows(3) {
-        let prev1 = &win[0];
-        let prev2 = &win[1];
+        let prev = &win[0];
+        let mid = &win[1];
         let curr = &win[2];
 
         while let Some(b) = bar_iter.peek() {
@@ -42,14 +42,14 @@ pub fn detect_signals(
             continue;
         }
 
-        let is_bottom_turn = prev1.momentum < -params.entry_threshold
-            && prev2.momentum >= prev1.momentum
-            && prev1.momentum < curr.momentum
+        let is_bottom_turn = mid.momentum < -params.entry_threshold
+            && mid.momentum <= prev.momentum
+            && mid.momentum < curr.momentum
             && bar.close > bar.open;
 
-        let is_top_turn = prev1.momentum > params.entry_threshold
-            && prev2.momentum <= prev1.momentum
-            && prev1.momentum > curr.momentum
+        let is_top_turn = mid.momentum > params.entry_threshold
+            && mid.momentum >= prev.momentum
+            && mid.momentum > curr.momentum
             && bar.close < bar.open;
 
         if is_bottom_turn {

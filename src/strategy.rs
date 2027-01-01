@@ -69,7 +69,7 @@ pub fn run_strategy(
                 entry_time,
             } => {
                 let is_stop_loss = bar.low <= entry_price * (1.0 - params.stop_loss_pct);
-                let is_take_profit = curr.momentum > 0.06
+                let is_take_profit = curr.momentum > 0.00
                     && prev2.momentum > prev1.momentum
                     && prev1.momentum > curr.momentum;
                 let is_reverse_signal =
@@ -77,7 +77,7 @@ pub fn run_strategy(
 
                 if is_stop_loss || is_take_profit || is_reverse_signal {
                     let (row_exit, exit_reason) = if is_stop_loss {
-                        cooldown_bars = 6;
+                        cooldown_bars = params.cooldown_bars;
                         (
                             entry_price * (1.0 - params.stop_loss_pct),
                             ExitReason::StopLoss,
@@ -111,7 +111,7 @@ pub fn run_strategy(
                 entry_time,
             } => {
                 let is_stop_loss = bar.high >= entry_price * (1.0 + params.stop_loss_pct);
-                let is_take_profit = curr.momentum < -0.06
+                let is_take_profit = curr.momentum < -0.00
                     && prev2.momentum < prev1.momentum
                     && prev1.momentum < curr.momentum;
                 let is_reverse_signal =
@@ -119,7 +119,7 @@ pub fn run_strategy(
 
                 if is_stop_loss || is_take_profit || is_reverse_signal {
                     let (row_exit, exit_reason) = if is_stop_loss {
-                        cooldown_bars = 6;
+                        cooldown_bars = params.cooldown_bars;
                         (
                             entry_price * (1.0 + params.stop_loss_pct),
                             ExitReason::StopLoss,
