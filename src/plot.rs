@@ -225,9 +225,10 @@ pub fn export(
 
     let layout = Layout::new()
         .title("Price Movement & Volume")
+        .height(1100)
         .grid(
             LayoutGrid::new()
-                .rows(3)
+                .rows(4)
                 .columns(1)
                 .pattern(GridPattern::Independent),
         )
