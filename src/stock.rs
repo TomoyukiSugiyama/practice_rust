@@ -1,6 +1,12 @@
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fs::{self, File};
+use std::io::{BufWriter, Write};
+use std::path::Path;
+
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
-use std::error::Error;
+
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Bar {
@@ -54,4 +60,54 @@ pub fn resample_bars(bars: &[Bar], timeframe_minutes: i64) -> Vec<Bar> {
         resampled.push(agg);
     }
     resampled
+}
+
+pub fn save_and_merge_csv(path: &str, new_bars: &[Bar]) -> Result<Vec<Bar>, Box<dyn std::error::Error>> {
+    let mut map: BTreeMap<DateTime<Utc>, Bar> = BTreeMap::new();
+
+    if Path::new(path).exists() {
+        if let Ok(existing_bars) = load_from_csv(path) {
+            for b in existing_bars {
+                map.insert(b.timestamp, b);
+            }
+        }
+    } else if let Some(parent) = Path::new(path).parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let before_count = map.len();
+
+    for b in new_bars {
+        map.insert(b.timestamp, b.clone());
+    }
+
+    let merged: Vec<Bar> = map.into_values().collect();
+    let added_count = merged.len().saturating_sub(before_count);
+
+    let file = File::create(path)?;
+    let mut writer = BufWriter::new(file);
+    writeln!(writer, "timestamp,open,high,low,close,volume")?;
+
+    for b in &merged {
+        writeln!(
+            writer,
+            "{},{:.2},{:.2},{:.2},{:.2},{:.8}",
+            b.timestamp.timestamp(),
+            b.open,
+            b.high,
+            b.low,
+            b.close,
+            b.volume
+        )?;
+    }
+    writer.flush()?;
+
+    println!(
+        "CSV保存完了: {}（新規追加: +{}本 / 累計: {}本）",
+        path,
+        added_count,
+        merged.len()
+    );
+
+    Ok(merged)
 }

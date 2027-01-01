@@ -20,17 +20,20 @@ fn main() -> Result<(), Box<dyn Error>> {
     match mode {
         "bf" => {
             let mins: i64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(360);
+            let csv_path = "data/bitflyer_fx_btc_1m.csv";
 
             println!(
                 "bitFlyer FX_BTC_JPY から直近 {} 分間の約定履歴を取得中...",
                 mins
             );
             let client = bitflyer::BitflyerClient::new("FX_BTC_JPY");
-            let bars_1m = client.fetch_1m_bars(mins)?;
-            println!("取得完了: 1分足 {} 本生成", bars_1m.len());
+            let fetched_1m = client.fetch_1m_bars(mins)?;
+            println!("API取得完了: 1分足 {} 本", fetched_1m.len());
 
-            let bars_5m = stock::resample_bars(&bars_1m, 5);
-            println!("リサンプリング完了: 5分足 {} 本", bars_5m.len());
+            let all_bars_1m = stock::save_and_merge_csv(csv_path, &fetched_1m)?;
+
+            let bars_5m = stock::resample_bars(&all_bars_1m, 5);
+            println!("リサンプリング完了: 5分足 {} 本（累計）", bars_5m.len());
 
             backtest::run_single(&bars_5m, &params, "outputs/bitflyer_fx_btc_jpy.html")?;
         }
