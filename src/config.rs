@@ -7,6 +7,7 @@ pub struct StrategyParams {
 
     // Signal 設定
     pub entry_threshold: f64,
+    pub max_entry_threshold: f64,
     pub min_atr_pct: f64,
 
     // Strategy 設定
@@ -27,6 +28,7 @@ impl Default for StrategyParams {
             atr_period: 14,
             smooth_period: 3,
             entry_threshold: 0.07,
+            max_entry_threshold: 0.14,
             min_atr_pct: 0.002,
             take_profit_threshold: 0.0525, // entry_threshold (0.07) * 75%
             stop_loss_pct: 0.01,
@@ -74,7 +76,7 @@ impl Default for AccountConfig {
 }
 
 impl AccountConfig {
-    pub fn calc_lot_size(&self, current_equity: f64, entry_price: f64, stop_loss_pct: f64) -> f64{
+    pub fn calc_lot_size(&self, current_equity: f64, entry_price: f64, stop_loss_pct: f64) -> f64 {
         if entry_price <= 0.0 || stop_loss_pct <= 0.0 || current_equity <= 0.0 {
             return 0.0;
         }

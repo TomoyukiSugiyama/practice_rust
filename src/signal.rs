@@ -47,11 +47,13 @@ pub fn detect_signals(
         }
 
         let is_bottom_turn = mid.momentum < -params.entry_threshold
+            && mid.momentum >= -params.max_entry_threshold
             && mid.momentum <= prev.momentum
             && mid.momentum < curr.momentum
             && bar.close > bar.open;
 
         let is_top_turn = mid.momentum > params.entry_threshold
+            && mid.momentum <= params.max_entry_threshold
             && mid.momentum >= prev.momentum
             && mid.momentum > curr.momentum
             && bar.close < bar.open;
