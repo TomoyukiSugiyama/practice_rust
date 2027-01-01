@@ -227,7 +227,10 @@ impl BacktestSummary {
         println!("EMA Long Period       : {}", params.ema_long_period);
         println!("ATR Period            : {}", params.atr_period);
         println!("Smooth Period         : {}", params.smooth_period);
-        println!("Entry Threshold       : {:.5}", params.entry_threshold);
+        println!(
+            "Entry Threshold       : {:.5} (Mx: {:.5})",
+            params.entry_threshold, params.max_entry_threshold
+        );
         println!(
             "Min ATR               : {:.3} %",
             params.min_atr_pct * 100.0

@@ -3,17 +3,17 @@ pub struct StrategyParams {
     pub ema_short_period: usize,
     pub ema_long_period: usize,
     pub atr_period: usize,
-    pub smooth_period: usize,
+    pub smooth_period: usize, // モメンタムのノイズをスムージングする
 
     // Signal 設定
     pub entry_threshold: f64,
-    pub max_entry_threshold: f64,
-    pub min_atr_pct: f64,
+    pub max_entry_threshold: f64, // 急激なスパイクで騙しにあわないようにする除外フィルタ
+    pub min_atr_pct: f64, // レンジ相場で連続して負けないようにする除外フィルタ
 
     // Strategy 設定
-    pub take_profit_threshold: f64,
+    pub take_profit_threshold: f64, // 勝っている時に一定の利益を確保する
     pub stop_loss_pct: f64, // TODO: Stop Loss は固定値で ATR を使っていない
-    pub cooldown_bars: usize,
+    pub cooldown_bars: usize, // 連続して負けることを防ぐ
 
     // 取引コスト設定
     pub fee_rate: f64,
