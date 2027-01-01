@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use plotly::{
-    Bar, Candlestick, ImageFormat, Layout, Plot, Scatter,
+    Bar, Candlestick, Layout, Plot, Scatter,
     common::{DashType, Line, Marker, MarkerSymbol, Mode, Title},
     layout::{Axis, GridPattern, LayoutGrid, RangeSlider, Shape, ShapeLine, ShapeType},
 };
@@ -260,7 +260,9 @@ pub fn export(
         .show_legend(false);
     plot.set_layout(layout);
 
-    plot.write_image(file_path, ImageFormat::PNG, 8000, 1500, 1.0)
+    plot.write_html(&file_path);
+    println!("チャートを保存しました: {}", file_path);
+    Ok(())
 }
 
 fn create_hline_x2_y2(x0: &str, x1: &str, y: f64, color: &'static str, dash: DashType) -> Shape {
