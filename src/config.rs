@@ -29,8 +29,8 @@ impl Default for StrategyParams {
             take_profit_threshold: 0.0525, // 0.07 * 0.75
             stop_loss_pct: 0.040,
             cooldown_bars: 6,
-            fee_rate: 0.0004,
-            slippage_rate: 0.0005,
+            fee_rate: 0.00,
+            slippage_rate: 0.0002,
         }
     }
 }
