@@ -7,6 +7,7 @@ pub struct StrategyParams {
 
     // Signal 設定
     pub entry_threshold: f64,
+    pub min_atr_pct: f64,
 
     // Strategy 設定
     pub take_profit_threshold: f64,
@@ -26,7 +27,8 @@ impl Default for StrategyParams {
             atr_period: 14,
             smooth_period: 3,
             entry_threshold: 0.07,
-            take_profit_threshold: 0.0525, // 0.07 * 0.75
+            min_atr_pct: 0.002,
+            take_profit_threshold: 0.0525, // entry_threshold (0.07) * 75%
             stop_loss_pct: 0.01,
             cooldown_bars: 16,
             fee_rate: 0.00,

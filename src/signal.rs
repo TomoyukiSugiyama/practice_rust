@@ -42,6 +42,10 @@ pub fn detect_signals(
             continue;
         }
 
+        if curr.atr_pct < params.min_atr_pct {
+            continue;
+        }
+
         let is_bottom_turn = mid.momentum < -params.entry_threshold
             && mid.momentum <= prev.momentum
             && mid.momentum < curr.momentum

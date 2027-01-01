@@ -160,6 +160,7 @@ impl BacktestSummary {
         println!("ATR Period            : {}", params.atr_period);
         println!("Smooth Period         : {}", params.smooth_period);
         println!("Entry Threshold       : {:.5}", params.entry_threshold);
+        println!("Min ATR               : {:.3} %", params.min_atr_pct * 100.0);
         println!("Take Profit Threshold : {:.5}", params.take_profit_threshold);
         println!("Stop Loss             : {:.2} %", params.stop_loss_pct * 100.0);
         println!("Cooldown Bars         : {}", params.cooldown_bars);

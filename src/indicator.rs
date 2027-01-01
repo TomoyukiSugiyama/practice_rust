@@ -37,6 +37,7 @@ pub struct SpreadMomentum {
     pub ema_short: f64,
     pub ema_long: f64,
     pub momentum: f64,
+    pub atr_pct: f64,
 }
 
 // Indicator : delta ( EMA short - EMA long )
@@ -99,6 +100,7 @@ pub fn ema_spread_momentum(data: &[stock::Bar], params: &StrategyParams) -> Vec<
                             ema_short: s.data,
                             ema_long: l.data,
                             momentum: norm_momentum,
+                            atr_pct,
                         });
                     }
                 }
