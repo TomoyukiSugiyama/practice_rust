@@ -3,3 +3,4 @@ outputs/*
 !outputs/.gitkeep
 secret.json
 data/bitflyer_fx_btc_1m.csv
+data/oos_10d.csv

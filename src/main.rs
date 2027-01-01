@@ -10,12 +10,13 @@ mod strategy;
 
 use std::error::Error;
 
-use crate::config::StrategyParams;
+use crate::config::{AccountConfig, StrategyParams};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
     let mode = args.get(1).map(|s| s.as_str()).unwrap_or("single");
     let params = StrategyParams::default();
+    let account = AccountConfig::default();
 
     match mode {
         "bf" => {
@@ -35,7 +36,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             let bars_5m = stock::resample_bars(&all_bars_1m, 5);
             println!("リサンプリング完了: 5分足 {} 本（累計）", bars_5m.len());
 
-            backtest::run_single(&bars_5m, &params, "outputs/bitflyer_fx_btc_jpy.html")?;
+            backtest::run_single(
+                &bars_5m,
+                &params,
+                &account,
+                "outputs/bitflyer_fx_btc_jpy.html",
+            )?;
         }
         "grid" => {
             let csv_path = args
@@ -53,7 +59,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .unwrap_or("data/sample_2000.csv");
             let bars = stock::load_from_csv(csv_path)?;
             let bars_5m = stock::resample_bars(&bars, 5);
-            backtest::run_single(&bars_5m, &params, "outputs/ema_8_21_atr_norm.html")?;
+            backtest::run_single(
+                &bars_5m,
+                &params,
+                &account,
+                "outputs/ema_8_21_atr_norm.html",
+            )?;
         }
     }
     Ok(())

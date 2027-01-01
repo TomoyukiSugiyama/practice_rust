@@ -7,7 +7,10 @@ use plotly::{
 };
 
 use crate::{
-    config::StrategyParams, indicator, position::{PositionSide, TradeRecord}, stock,
+    config::StrategyParams,
+    indicator,
+    position::{PositionSide, TradeRecord},
+    stock,
 };
 
 struct CandlestickPlot {
@@ -21,7 +24,7 @@ struct CandlestickPlot {
 
 impl CandlestickPlot {
     fn new() -> Self {
-        CandlestickPlot {
+        Self {
             timestamp: Vec::new(),
             open: Vec::new(),
             high: Vec::new(),
@@ -51,7 +54,7 @@ pub fn export(
     bars: &[stock::Bar],
     momentum: &[indicator::SpreadMomentum],
     trades: &[TradeRecord],
-    params: &StrategyParams
+    params: &StrategyParams,
 ) -> Result<(), Box<dyn Error>> {
     let mut cs = CandlestickPlot::new();
     for bar in bars {

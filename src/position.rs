@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 
-use crate::config::StrategyParams;
+use crate::config::{AccountConfig, StrategyParams};
 
 pub enum PositionSide {
     Long,
@@ -12,10 +12,12 @@ pub enum PositionState {
     Long {
         entry_price: f64,
         entry_time: DateTime<Utc>,
+        size: f64,
     },
     Short {
         entry_price: f64,
         entry_time: DateTime<Utc>,
+        size: f64,
     },
 }
 
@@ -31,6 +33,7 @@ pub struct TradeRecord {
     pub entry_price: f64,
     pub exit_time: DateTime<Utc>,
     pub exit_price: f64,
+    pub size: f64,
     pub net_pnl: f64,
     pub gross_pnl: f64,
     pub cost: f64,
@@ -54,6 +57,7 @@ pub struct BacktestSummary {
     pub avg_loss: f64,
     pub risk_reward_ratio: f64,
     pub max_drawdown: f64,
+    pub duration_days: f64,
 }
 
 impl BacktestSummary {
@@ -99,6 +103,14 @@ impl BacktestSummary {
                 max_drawdown = dd;
             }
         }
+
+        let duration_days = match (trades.first(), trades.last()) {
+            (Some(first), Some(last)) => {
+                let secs = (last.exit_time - first.entry_time).num_seconds().max(1) as f64;
+                secs / 86400.0
+            }
+            _ => 1.0,
+        };
 
         let total_net_pnl = gross_profit - gross_loss;
         let win_rate = if total_trades > 0 {
@@ -148,10 +160,66 @@ impl BacktestSummary {
             avg_loss,
             risk_reward_ratio,
             max_drawdown,
+            duration_days,
         }
     }
 
-    pub fn print_report(&self, params: &StrategyParams) {
+    pub fn print_report(&self, params: &StrategyParams, account: &AccountConfig) {
+        let net_roi_pct = (self.total_net_pnl / account.initial_capital) * 100.0;
+        let annualized_roi_pct = net_roi_pct * (365.0 / self.duration_days);
+        let target_roi_pct = account.target_anual_roi * 100.0;
+        let max_dd_pct = (self.max_drawdown.abs() / account.initial_capital) * 100.0;
+        let limit_dd_pct = account.max_dd_limit_pct * 100.0;
+        println!("========================================");
+        println!("       ACCOUNT & RISK EVALUATION        ");
+        println!("========================================");
+        println!("Initial Capital  : {:.0} JPY", account.initial_capital);
+        println!(
+            "Risk / Trade     : {:.2} %",
+            account.risk_per_trade_pct * 100.0
+        );
+        println!(
+            "Lot Range        : {:.3} - {:.3} BTC",
+            account.min_lot, account.max_lot
+        );
+        println!(
+            "Final Equity     : {:.0} JPY ({:+.2} %)",
+            account.initial_capital + self.total_net_pnl,
+            net_roi_pct
+        );
+        println!(
+            "Annualized ROI   : {:+.2} % (Target: {:.1} %)",
+            annualized_roi_pct, target_roi_pct
+        );
+        println!(
+            "Max Drawdown     : {:.0} JPY ({:.2} % / Limit: {:.1} %)",
+            self.max_drawdown, max_dd_pct, limit_dd_pct
+        );
+
+        if max_dd_pct > limit_dd_pct {
+            println!(
+                "Risk Status      : [NG] 許容DD上限({:.1}%)を超過！risk_per_trade_pct を下げてください",
+                limit_dd_pct
+            );
+        } else if max_dd_pct > limit_dd_pct * 0.6 {
+            println!(
+                "Risk Status      : [CAUTION] 実運用では過去DDの1.5倍が起き得るため余裕を見てください"
+            );
+        } else {
+            println!("Risk Status      : [OK] 許容DD内に収まっています");
+        }
+        if annualized_roi_pct >= target_roi_pct {
+            println!(
+                "ROI Status       : [OK] 目標年利({:.1}%)を達成しています",
+                target_roi_pct
+            );
+        } else {
+            println!(
+                "ROI Status       : [NG] 目標年利({:.1}%)に未達です",
+                target_roi_pct
+            );
+        }
+
         println!("========================================");
         println!("            Strategy Params             ");
         println!("========================================");
@@ -160,12 +228,24 @@ impl BacktestSummary {
         println!("ATR Period            : {}", params.atr_period);
         println!("Smooth Period         : {}", params.smooth_period);
         println!("Entry Threshold       : {:.5}", params.entry_threshold);
-        println!("Min ATR               : {:.3} %", params.min_atr_pct * 100.0);
-        println!("Take Profit Threshold : {:.5}", params.take_profit_threshold);
-        println!("Stop Loss             : {:.2} %", params.stop_loss_pct * 100.0);
+        println!(
+            "Min ATR               : {:.3} %",
+            params.min_atr_pct * 100.0
+        );
+        println!(
+            "Take Profit Threshold : {:.5}",
+            params.take_profit_threshold
+        );
+        println!(
+            "Stop Loss             : {:.2} %",
+            params.stop_loss_pct * 100.0
+        );
         println!("Cooldown Bars         : {}", params.cooldown_bars);
         println!("Fee Rate              : {:.3} %", params.fee_rate * 100.0);
-        println!("Slippage Rate         : {:.3} %", params.slippage_rate * 100.0);
+        println!(
+            "Slippage Rate         : {:.3} %",
+            params.slippage_rate * 100.0
+        );
 
         println!("========================================");
         println!("        BACKTEST SUMMARY REPORT         ");
@@ -200,9 +280,10 @@ pub fn print_trade_history(trades: &[TradeRecord]) {
             PositionSide::Short => "SHORT",
         };
         println!(
-            "#{:02} [{}] {} ({:.4}) -> {} ({:.4}) | PnL: {:+.5} [{:?}]",
+            "#{:02} [{} {:.3}] {} ({:.4}) -> {} ({:.4}) | PnL: {:+.5} [{:?}]",
             i + 1,
             side_str,
+            t.size,
             t.entry_time.format("%H:%M"),
             t.entry_price,
             t.exit_time.format("%H:%M"),

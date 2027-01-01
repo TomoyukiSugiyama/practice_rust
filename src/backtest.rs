@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use crate::{
-    config::StrategyParams,
+    config::{AccountConfig, StrategyParams},
     indicator, plot,
     position::{BacktestSummary, print_trade_history},
     signal, stock, strategy,
@@ -27,9 +27,11 @@ pub fn run_sensitivity(bars_5m: &[stock::Bar], base: &StrategyParams) {
                     cooldown_bars: cd,
                     ..*base
                 };
+                let account = AccountConfig::default();
 
                 let signals = signal::detect_signals(bars_5m, &momentum, &params);
-                let trades = strategy::run_strategy(bars_5m, &momentum, &signals, &params);
+                let trades =
+                    strategy::run_strategy(bars_5m, &momentum, &signals, &params, &account);
                 let summary = BacktestSummary::from_trades(&trades);
 
                 println!(
@@ -51,14 +53,15 @@ pub fn run_sensitivity(bars_5m: &[stock::Bar], base: &StrategyParams) {
 pub fn run_single(
     bars_5m: &[stock::Bar],
     params: &StrategyParams,
+    account: &AccountConfig,
     chart_path: &str,
 ) -> Result<(), Box<dyn Error>> {
     let momentum = indicator::ema_spread_momentum(bars_5m, params);
     let signals = signal::detect_signals(bars_5m, &momentum, params);
-    let trades = strategy::run_strategy(bars_5m, &momentum, &signals, params);
+    let trades = strategy::run_strategy(bars_5m, &momentum, &signals, params, account);
 
     let summary = BacktestSummary::from_trades(&trades);
-    summary.print_report(params);
+    summary.print_report(params, account);
     print_trade_history(&trades);
 
     plot::export(chart_path, bars_5m, &momentum, &trades, params)?;

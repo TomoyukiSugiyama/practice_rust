@@ -50,3 +50,43 @@ impl StrategyParams {
         (entry_exec + exit_exec) * self.fee_rate
     }
 }
+
+pub struct AccountConfig {
+    pub initial_capital: f64,
+    pub target_anual_roi: f64,
+    pub max_dd_limit_pct: f64,
+    pub risk_per_trade_pct: f64,
+    pub min_lot: f64,
+    pub max_lot: f64,
+}
+
+impl Default for AccountConfig {
+    fn default() -> Self {
+        Self {
+            initial_capital: 10_000.0,
+            target_anual_roi: 0.30,
+            max_dd_limit_pct: 0.10,
+            risk_per_trade_pct: 0.01,
+            min_lot: 0.001,
+            max_lot: 1.00,
+        }
+    }
+}
+
+impl AccountConfig {
+    pub fn calc_lot_size(&self, current_equity: f64, entry_price: f64, stop_loss_pct: f64) -> f64{
+        if entry_price <= 0.0 || stop_loss_pct <= 0.0 || current_equity <= 0.0 {
+            return 0.0;
+        }
+
+        let allowed_loss_jpy = current_equity * self.risk_per_trade_pct;
+        let loss_per_btc = entry_price * stop_loss_pct;
+        let raw_lot = allowed_loss_jpy / loss_per_btc;
+        let floored_lot = (raw_lot * 100.0).floor() / 100.0;
+        if floored_lot < self.min_lot {
+            self.min_lot
+        } else {
+            floored_lot.min(self.max_lot)
+        }
+    }
+}
