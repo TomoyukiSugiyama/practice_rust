@@ -26,7 +26,7 @@ impl Default for StrategyParams {
             atr_period: 14,
             smooth_period: 3,
             entry_threshold: 0.07,
-            take_profit_threshold: 0.06, // 0.07 * 0.75
+            take_profit_threshold: 0.0525, // 0.07 * 0.75
             stop_loss_pct: 0.040,
             cooldown_bars: 6,
             fee_rate: 0.0005,
