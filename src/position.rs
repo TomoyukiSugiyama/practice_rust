@@ -58,6 +58,13 @@ pub struct BacktestSummary {
     pub risk_reward_ratio: f64,
     pub max_drawdown: f64,
     pub duration_days: f64,
+    pub expected_pnl_per_trade: f64, // e: 1トレード期待値 (JPY)
+    pub std_dev_per_trade: f64,      // σ: 1トレード損益の標準偏差 (JPY)
+    pub trade_sharpe_ratio: f64,     // SR: e / σ
+    pub annualized_trades: f64,      // N: 年間換算トレード数
+    pub requirement_score: f64,      // 4/9 * N * (e/σ)^2
+    pub theoretical_max_dd: f64,     // D = 9/4 * σ^2 / e (-3σ想定最大DD)
+    pub guarantee_trades: f64,       // n_guarantee = 9 * (σ/e)^2 (99.7%元本保証回数)
 }
 
 impl BacktestSummary {
@@ -143,6 +150,51 @@ impl BacktestSummary {
             0.0
         };
 
+        let expected_pnl_per_trade = if total_trades > 0 {
+            total_net_pnl / total_trades as f64
+        } else {
+            0.0
+        };
+
+        let std_dev_per_trade = if total_trades > 0 {
+            let variance = trades
+                .iter()
+                .map(|t| (t.net_pnl - expected_pnl_per_trade).powi(2))
+                .sum::<f64>()
+                / total_trades as f64;
+            variance.sqrt()
+        } else {
+            0.0
+        };
+
+        let trade_sharpe_ratio = if std_dev_per_trade > 0.0 {
+            expected_pnl_per_trade / std_dev_per_trade
+        } else {
+            0.0
+        };
+
+        let annualized_trades = total_trades as f64 * (365.0 / duration_days);
+
+        let requirement_score = if expected_pnl_per_trade > 0.0 && std_dev_per_trade > 0.0 {
+            (4.0 / 9.0) * annualized_trades * trade_sharpe_ratio.powi(2)
+        } else if expected_pnl_per_trade < 0.0 && std_dev_per_trade > 0.0 {
+            -(4.0 / 9.0) * annualized_trades * trade_sharpe_ratio.powi(2)
+        } else {
+            0.0
+        };
+
+        let theoretical_max_dd = if expected_pnl_per_trade > 0.0 {
+            (9.0 / 4.0) * std_dev_per_trade.powi(2) / expected_pnl_per_trade
+        } else {
+            f64::INFINITY
+        };
+
+        let guarantee_trades = if expected_pnl_per_trade > 0.0 {
+            9.0 * (std_dev_per_trade / expected_pnl_per_trade).powi(2)
+        } else {
+            f64::INFINITY
+        };
+
         Self {
             total_trades,
             long_trades,
@@ -161,6 +213,13 @@ impl BacktestSummary {
             risk_reward_ratio,
             max_drawdown,
             duration_days,
+            expected_pnl_per_trade,
+            std_dev_per_trade,
+            trade_sharpe_ratio,
+            annualized_trades,
+            requirement_score,
+            theoretical_max_dd,
+            guarantee_trades,
         }
     }
 
@@ -170,6 +229,17 @@ impl BacktestSummary {
         let target_roi_pct = account.target_anual_roi * 100.0;
         let max_dd_pct = (self.max_drawdown.abs() / account.initial_capital) * 100.0;
         let limit_dd_pct = account.max_dd_limit_pct * 100.0;
+        let target_ratio_a = if account.max_dd_limit_pct > 0.0 {
+            account.target_anual_roi / account.max_dd_limit_pct
+        } else {
+            0.0
+        };
+        let theo_dd_pct = if self.theoretical_max_dd.is_finite() {
+            (self.theoretical_max_dd / account.initial_capital) * 100.0
+        } else {
+            f64::INFINITY
+        };
+
         println!("========================================");
         println!("       ACCOUNT & RISK EVALUATION        ");
         println!("========================================");
@@ -217,6 +287,61 @@ impl BacktestSummary {
             println!(
                 "ROI Status       : [NG] 目標年利({:.1}%)に未達です",
                 target_roi_pct
+            );
+        }
+        println!("========================================");
+        println!("    STATISTICAL STRATEGY REQUIREMENT    ");
+        println!("========================================");
+        println!(
+            "Expected PnL (e) : {:+.2} JPY / trade",
+            self.expected_pnl_per_trade
+        );
+        println!(
+            "Std Dev (σ)      : {:.2} JPY / trade",
+            self.std_dev_per_trade
+        );
+        println!("Trade SR (e/σ)   : {:.4}", self.trade_sharpe_ratio);
+        println!(
+            "Annual Trades (N): {:.0} trades/yr ({:.1} days)",
+            self.annualized_trades, self.duration_days
+        );
+        println!(
+            "Requirement Score: {:.2} (Target Ratio A: {:.2})",
+            self.requirement_score, target_ratio_a
+        );
+        if self.theoretical_max_dd.is_finite() {
+            println!(
+                "-3σ Max DD (D)   : {:.0} JPY ({:.2} % / Limit: {:.1} %)",
+                self.theoretical_max_dd, theo_dd_pct, limit_dd_pct
+            );
+        } else {
+            println!("-3σ Max DD (D)   : N/A (期待値 e <= 0)");
+        }
+        if self.guarantee_trades.is_finite() {
+            let guarantee_days = if self.annualized_trades > 0.0 {
+                self.guarantee_trades / (self.annualized_trades / 365.0)
+            } else {
+                0.0
+            };
+            println!(
+                "99.7% Guarantee  : {:.0} trades (約 {:.0} 日)",
+                self.guarantee_trades, guarantee_days
+            );
+        } else {
+            println!("99.7% Guarantee  : N/A (期待値 e <= 0)");
+        }
+
+        if self.requirement_score >= target_ratio_a && theo_dd_pct <= limit_dd_pct {
+            println!("Stat Status      : [OK] 数理要件・-3σ想定DDともに目標をクリアしています");
+        } else if self.requirement_score >= target_ratio_a {
+            println!(
+                "Stat Status      : [CAUTION] 運用レシオは達成していますが、-3σ想定DD({:.1}%)が許容DD({:.1}%)を超過（資金増額またはロット縮小を推奨）",
+                theo_dd_pct, limit_dd_pct
+            );
+        } else {
+            println!(
+                "Stat Status      : [NG] 運用レシオ(目標 {:.2})に未達です（期待値e・勝率・トレード数Nの改善が必要）",
+                target_ratio_a
             );
         }
 
