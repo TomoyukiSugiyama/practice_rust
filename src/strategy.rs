@@ -100,6 +100,7 @@ pub fn run_strategy(
                 size,
             } => {
                 let is_stop_loss = bar.low <= entry_price * (1.0 - params.stop_loss_pct);
+                // take_profit_threshold のみを条件にすると、ノイズに弱い
                 let is_take_profit = curr.momentum > params.take_profit_threshold
                     && prev2.momentum > prev1.momentum
                     && prev1.momentum > curr.momentum;
@@ -119,7 +120,7 @@ pub fn run_strategy(
 
                     let exit_price = params.exec_sell_plice(row_exit);
                     let gross_pnl = (exit_price - entry_price) * size;
-                    let fee = params.calc_round_trip_fee(entry_price, exit_price);
+                    let fee = params.calc_round_trip_fee(entry_price, exit_price) * size;
                     let net_pnl = gross_pnl - fee;
 
                     realized_pnl += net_pnl;
@@ -165,7 +166,7 @@ pub fn run_strategy(
 
                     let exit_price = params.exec_buy_plice(row_exit);
                     let gross_pnl = (entry_price - exit_price) * size;
-                    let fee = params.calc_round_trip_fee(entry_price, exit_price);
+                    let fee = params.calc_round_trip_fee(entry_price, exit_price) * size;
                     let net_pnl = gross_pnl - fee;
 
                     realized_pnl += net_pnl;
