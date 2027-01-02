@@ -1,5 +1,10 @@
 use anyhow::{Result, anyhow};
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
+use std::{
+    fs::{self, OpenOptions},
+    io::Write,
+    path::Path,
+};
 
 use crate::{
     config::{AccountConfig, StrategyParams},
@@ -9,6 +14,13 @@ use crate::{
     signal::{self, SignalSide},
     stock::Bar,
 };
+
+const LIVE_TRADES_CSV_PATH: &str = "outputs/live_trades.csv";
+
+fn to_jst(dt: DateTime<Utc>) -> DateTime<FixedOffset> {
+    let jst = FixedOffset::east_opt(9 * 3600).unwrap();
+    dt.with_timezone(&jst)
+}
 
 #[derive(Debug, Clone)]
 pub struct LiveConfig {
@@ -34,7 +46,6 @@ impl Default for LiveConfig {
 pub struct LiveExecutor {
     pub live_cfg: LiveConfig,
     pub params: StrategyParams,
-    pub account: AccountConfig,
     pub state: PositionState,
     pub bars_since_exit: usize,
     pub current_day: NaiveDate,
@@ -46,13 +57,12 @@ pub struct LiveExecutor {
 }
 
 impl LiveExecutor {
-    pub fn new(live_cfg: LiveConfig, params: StrategyParams, account: AccountConfig) -> Self {
+    pub fn new(live_cfg: LiveConfig, params: StrategyParams, _account: AccountConfig) -> Self {
         Self {
             live_cfg,
             params,
-            account,
             state: PositionState::Flat,
-            bars_since_exit: 999, // 初回起動時はクールダウン完了状態から開始
+            bars_since_exit: 999,
             current_day: to_jst(Utc::now()).date_naive(),
             daily_pnl: 0.0,
             total_pnl: 0.0,
@@ -65,6 +75,7 @@ impl LiveExecutor {
     pub async fn initialize(&mut self, client: &BitflyerClient) -> Result<()> {
         if self.live_cfg.dry_run {
             println!("[Executor] モード: DRY-RUN（仮想トレード・注文送信なし）");
+            println!("[Executor] 記録先: {}", LIVE_TRADES_CSV_PATH);
             return Ok(());
         }
 
@@ -80,6 +91,7 @@ impl LiveExecutor {
             collateral.collateral,
             collateral.keep_rate * 100.0
         );
+        println!("[Executor] 記録先: {}", LIVE_TRADES_CSV_PATH);
 
         let positions = client.get_positions().await?;
         if !positions.is_empty() {
@@ -353,12 +365,13 @@ impl LiveExecutor {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn record_close(
         &mut self,
         is_long: bool,
-        _entry_time: DateTime<Utc>,
+        entry_time: DateTime<Utc>,
         entry_price: f64,
-        _exit_time: DateTime<Utc>,
+        exit_time: DateTime<Utc>,
         exit_price: f64,
         size: f64,
         reason: &str,
@@ -378,10 +391,11 @@ impl LiveExecutor {
             self.win_count += 1;
         }
 
+        let side_label = if is_long { "LONG" } else { "SHORT" };
         let win_rate = (self.win_count as f64 / self.trade_count as f64) * 100.0;
         println!(
-            "  <<< [CLOSE {}] {:.0} -> {:.0} | PnL: {:+.2} JPY [{}] | Daily: {:+.2} | Total: {:+.2} (WR: {:.1}%)",
-            if is_long { "LONG " } else { "SHORT" },
+            "  <<< [CLOSE {:<5}] {:.0} -> {:.0} | PnL: {:+.2} JPY [{}] | Daily: {:+.2} | Total: {:+.2} (WR: {:.1}%)",
+            side_label,
             entry_price,
             exit_price,
             net_pnl,
@@ -390,6 +404,80 @@ impl LiveExecutor {
             self.total_pnl,
             win_rate
         );
+
+        if let Err(e) = self.append_trade_csv(
+            side_label,
+            entry_time,
+            entry_price,
+            exit_time,
+            exit_price,
+            size,
+            gross_pnl,
+            fee,
+            net_pnl,
+            reason,
+        ) {
+            eprintln!("[Executor Warning] CSV保存に失敗しました: {:#}", e);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn append_trade_csv(
+        &self,
+        side: &str,
+        entry_time: DateTime<Utc>,
+        entry_price: f64,
+        exit_time: DateTime<Utc>,
+        exit_price: f64,
+        size: f64,
+        gross_pnl: f64,
+        fee: f64,
+        net_pnl: f64,
+        reason: &str,
+    ) -> Result<()> {
+        let path = Path::new(LIVE_TRADES_CSV_PATH);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        let is_new_file =
+            !path.exists() || fs::metadata(path).map(|m| m.len() == 0).unwrap_or(true);
+        let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+
+        if is_new_file {
+            writeln!(
+                file,
+                "mode,product_code,side,entry_time_jst,entry_price,exit_time_jst,exit_price,size,gross_pnl,fee,net_pnl,cumulative_pnl,exit_reason"
+            )?;
+        }
+
+        let mode = if self.live_cfg.dry_run {
+            "DRY_RUN"
+        } else {
+            "REAL"
+        };
+        let entry_jst = to_jst(entry_time).format("%Y-%m-%d %H:%M:%S");
+        let exit_jst = to_jst(exit_time).format("%Y-%m-%d %H:%M:%S");
+
+        writeln!(
+            file,
+            "{},{},{},{},{:.2},{},{:.2},{:.4},{:.4},{:.4},{:.4},{:.4},{}",
+            mode,
+            self.live_cfg.product_code,
+            side,
+            entry_jst,
+            entry_price,
+            exit_jst,
+            exit_price,
+            size,
+            gross_pnl,
+            fee,
+            net_pnl,
+            self.total_pnl,
+            reason
+        )?;
+
+        Ok(())
     }
 
     async fn check_kill_switch(&mut self, client: &BitflyerClient) -> Result<()> {
@@ -413,9 +501,4 @@ impl LiveExecutor {
             PositionState::Short { entry_price, .. } => format!("SHORT@{:.0}", entry_price),
         }
     }
-}
-
-fn to_jst(dt: DateTime<Utc>) -> DateTime<FixedOffset> {
-    let jst = FixedOffset::east_opt(9 * 3600).unwrap();
-    dt.with_timezone(&jst)
 }
