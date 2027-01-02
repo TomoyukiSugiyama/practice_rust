@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 
 use crate::{config::StrategyParams, indicator, stock};
 
+#[derive(Debug, Copy, Clone)]
 pub enum SignalSide {
     Buy,
     Sell,

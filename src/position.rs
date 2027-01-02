@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 
 use crate::config::{AccountConfig, StrategyParams};
 
+#[derive(Debug,Clone)]
 pub enum PositionSide {
     Long,
     Short,
@@ -21,7 +22,7 @@ pub enum PositionState {
     },
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ExitReason {
     StopLoss,
     MomentumExit,

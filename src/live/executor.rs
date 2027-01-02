@@ -1,4 +1,4 @@
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use std::{
     fs::{self, OpenOptions},
@@ -8,11 +8,12 @@ use std::{
 
 use crate::{
     config::{AccountConfig, StrategyParams},
-    indicator::{self, SpreadMomentum},
+    indicator,
     live::client::BitflyerClient,
-    position::PositionState,
+    position::{ExitReason, PositionSide, PositionState},
     signal::{self, SignalSide},
     stock::Bar,
+    strategy::{StrategyAction, StrategyEngine},
 };
 
 const LIVE_TRADES_CSV_PATH: &str = "outputs/live_trades.csv";
@@ -26,9 +27,9 @@ fn to_jst(dt: DateTime<Utc>) -> DateTime<FixedOffset> {
 pub struct LiveConfig {
     pub product_code: String,
     pub dry_run: bool,
-    pub fixed_lot: f64,            // 確定した最適ロット: 0.001 BTC
-    pub daily_loss_limit_jpy: f64, // 日次キルスイッチ上限 (例: 600.0 JPY = 資金20,000円の3%)
-    pub poll_interval_secs: u64,   // 約定ポーリング間隔 (例: 3秒)
+    pub fixed_lot: f64,
+    pub daily_loss_limit_jpy: f64,
+    pub poll_interval_secs: u64,
 }
 
 impl Default for LiveConfig {
@@ -46,8 +47,7 @@ impl Default for LiveConfig {
 pub struct LiveExecutor {
     pub live_cfg: LiveConfig,
     pub params: StrategyParams,
-    pub state: PositionState,
-    pub cooldown_remaining: usize,
+    pub engine: StrategyEngine,
     pub current_day: NaiveDate,
     pub daily_pnl: f64,
     pub total_pnl: f64,
@@ -61,8 +61,7 @@ impl LiveExecutor {
         Self {
             live_cfg,
             params,
-            state: PositionState::Flat,
-            cooldown_remaining: 0,
+            engine: StrategyEngine::new(),
             current_day: to_jst(Utc::now()).date_naive(),
             daily_pnl: 0.0,
             total_pnl: 0.0,
@@ -110,10 +109,6 @@ impl LiveExecutor {
             return Ok(());
         };
 
-        if self.cooldown_remaining > 0 {
-            self.cooldown_remaining -= 1;
-        }
-
         let bar_jst = to_jst(curr_bar.timestamp);
         let bar_day = bar_jst.date_naive();
         if bar_day != self.current_day {
@@ -128,10 +123,6 @@ impl LiveExecutor {
 
         let momentum = indicator::ema_spread_momentum(bars, &self.params);
         if momentum.len() < 3 {
-            println!(
-                "[Executor] インジケーター計算データ不足 (len={})",
-                momentum.len()
-            );
             return Ok(());
         }
 
@@ -139,10 +130,7 @@ impl LiveExecutor {
         let latest_signal = signals
             .last()
             .filter(|s| s.timestamp == curr_bar.timestamp)
-            .map(|s| match s.side {
-                SignalSide::Buy => "BUY",
-                SignalSide::Sell => "SELL",
-            });
+            .map(|s| &s.side);
 
         let m_len = momentum.len();
         let prev2 = &momentum[m_len - 3];
@@ -157,145 +145,76 @@ impl LiveExecutor {
             curr_m.atr_pct * 100.0,
             latest_signal,
             self.position_label(),
-            self.cooldown_remaining
+            self.engine.cooldown_bars
         );
 
-        match &self.state {
-            PositionState::Long {
+        let action = self.engine.evaluate_bar(
+            curr_bar,
+            prev2,
+            prev1,
+            curr_m,
+            latest_signal,
+            &self.params,
+            !self.halted_today,
+        );
+
+        match action {
+            StrategyAction::None => {}
+            StrategyAction::Enter { side, raw_price } => {
+                let lot = self.live_cfg.fixed_lot;
+                let order_side = match side {
+                    SignalSide::Buy => "BUY",
+                    SignalSide::Sell => "SELL",
+                };
+                let exec_price = self
+                    .execute_order(client, order_side, lot, raw_price)
+                    .await?;
+
+                self.engine
+                    .on_entered(side, exec_price, curr_bar.timestamp, lot);
+
+                let tag = match side {
+                    SignalSide::Buy => "ENTRY LONG ",
+                    SignalSide::Sell => "ENTRY SHORT",
+                };
+                println!("  >>> [{}] {:.3} BTC @ {:.0} JPY", tag, lot, exec_price);
+            }
+            StrategyAction::Exit {
+                pos_side,
                 entry_price,
                 entry_time,
                 size,
+                raw_exit_price,
+                reason,
             } => {
-                let entry_price = *entry_price;
-                let entry_time = *entry_time;
-                let size = *size;
+                let order_side = match pos_side {
+                    PositionSide::Long => "SELL",
+                    PositionSide::Short => "BUY",
+                };
+                let exec_price = self
+                    .execute_order(client, order_side, size, curr_bar.close.min(raw_exit_price).max(curr_bar.close))
+                    .await?;
 
-                let sl_price = entry_price * (1.0 - self.params.stop_loss_pct);
-                let is_stop_loss = curr_bar.low <= sl_price;
-                let is_take_profit = self.check_take_profit_long(prev2, prev1, curr_m);
-                let is_reverse = latest_signal == Some("SELL");
+                let reason_str = match reason {
+                    ExitReason::StopLoss => "StopLoss",
+                    ExitReason::MomentumExit => "MomentumExit",
+                };
 
-                if is_stop_loss || is_take_profit || is_reverse {
-                    let reason = if is_stop_loss {
-                        self.cooldown_remaining = self.params.cooldown_bars;
-                        "StopLoss"
-                    } else if is_take_profit {
-                        "TakeProfit"
-                    } else {
-                        "ReverseSignal"
-                    };
-
-                    let exit_price = self
-                        .execute_order(client, "SELL", size, curr_bar.close)
-                        .await?;
-                    self.record_close(
-                        true,
-                        entry_time,
-                        entry_price,
-                        curr_bar.timestamp,
-                        exit_price,
-                        size,
-                        reason,
-                    );
-                    self.state = PositionState::Flat;
-
-                    self.check_kill_switch(client).await?;
-                    return Ok(());
-                }
-            }
-            PositionState::Short {
-                entry_price,
-                entry_time,
-                size,
-            } => {
-                let entry_price = *entry_price;
-                let entry_time = *entry_time;
-                let size = *size;
-
-                let sl_price = entry_price * (1.0 + self.params.stop_loss_pct);
-                let is_stop_loss = curr_bar.high >= sl_price;
-                let is_take_profit = self.check_take_profit_short(prev2, prev1, curr_m);
-                let is_reverse = latest_signal == Some("BUY");
-
-                if is_stop_loss || is_take_profit || is_reverse {
-                    let reason = if is_stop_loss {
-                        self.cooldown_remaining = self.params.cooldown_bars;
-                        "StopLoss"
-                    } else if is_take_profit {
-                        "TakeProfit"
-                    } else {
-                        "ReverseSignal"
-                    };
-
-                    let exit_price = self
-                        .execute_order(client, "BUY", size, curr_bar.close)
-                        .await?;
-                    self.record_close(
-                        false,
-                        entry_time,
-                        entry_price,
-                        curr_bar.timestamp,
-                        exit_price,
-                        size,
-                        reason,
-                    );
-                    self.state = PositionState::Flat;
-
-                    self.check_kill_switch(client).await?;
-                    return Ok(());
-                }
-            }
-            PositionState::Flat => {
-                if self.halted_today || self.cooldown_remaining > 0 {
-                    return Ok(());
-                }
-
-                if let Some(sig) = latest_signal {
-                    let lot = self.live_cfg.fixed_lot;
-                    let exec_price = self.execute_order(client, sig, lot, curr_bar.close).await?;
-
-                    if sig == "BUY" {
-                        self.state = PositionState::Long {
-                            entry_price: exec_price,
-                            entry_time: curr_bar.timestamp,
-                            size: lot,
-                        };
-                        println!("  >>> [ENTRY LONG ] {:.3} BTC @ {:.0} JPY", lot, exec_price);
-                    } else {
-                        self.state = PositionState::Short {
-                            entry_price: exec_price,
-                            entry_time: curr_bar.timestamp,
-                            size: lot,
-                        };
-                        println!("  >>> [ENTRY SHORT] {:.3} BTC @ {:.0} JPY", lot, exec_price);
-                    }
-                }
+                self.record_close(
+                    pos_side,
+                    entry_time,
+                    entry_price,
+                    curr_bar.timestamp,
+                    exec_price,
+                    size,
+                    reason_str,
+                );
+                self.engine.on_exited();
+                self.check_kill_switch(client).await?;
             }
         }
 
         Ok(())
-    }
-
-    fn check_take_profit_long(
-        &self,
-        prev2: &SpreadMomentum,
-        prev1: &SpreadMomentum,
-        curr: &SpreadMomentum,
-    ) -> bool {
-        curr.momentum > self.params.take_profit_threshold
-            && prev2.momentum > prev1.momentum
-            && prev1.momentum > curr.momentum
-    }
-
-    fn check_take_profit_short(
-        &self,
-        prev2: &SpreadMomentum,
-        prev1: &SpreadMomentum,
-        curr: &SpreadMomentum,
-    ) -> bool {
-        curr.momentum < -self.params.take_profit_threshold
-            && prev2.momentum < prev1.momentum
-            && prev1.momentum < curr.momentum
     }
 
     async fn execute_order(
@@ -306,18 +225,17 @@ impl LiveExecutor {
         fallback_price: f64,
     ) -> Result<f64> {
         if self.live_cfg.dry_run {
-            let slip = self.params.slippage_rate;
             let fill_price = if side == "BUY" {
-                fallback_price * (1.0 + slip)
+                self.params.exec_buy_plice(fallback_price)
             } else {
-                fallback_price * (1.0 - slip)
+                self.params.exec_sell_plice(fallback_price)
             };
             println!(
                 "  [DRY-RUN ORDER] {} {:.3} BTC @ {:.1} JPY (slippage {:.3}%)",
                 side,
                 size,
                 fill_price,
-                slip * 100.0
+                self.params.slippage_rate * 100.0
             );
             return Ok(fill_price);
         }
@@ -341,7 +259,7 @@ impl LiveExecutor {
     #[allow(clippy::too_many_arguments)]
     fn record_close(
         &mut self,
-        is_long: bool,
+        pos_side: PositionSide,
         entry_time: DateTime<Utc>,
         entry_price: f64,
         exit_time: DateTime<Utc>,
@@ -349,12 +267,11 @@ impl LiveExecutor {
         size: f64,
         reason: &str,
     ) {
-        let gross_pnl = if is_long {
-            (exit_price - entry_price) * size
-        } else {
-            (entry_price - exit_price) * size
+        let (side_label, gross_pnl) = match pos_side {
+            PositionSide::Long => ("LONG", (exit_price - entry_price) * size),
+            PositionSide::Short => ("SHORT", (entry_price - exit_price) * size),
         };
-        let fee = (entry_price + exit_price) * size * self.params.fee_rate;
+        let fee = self.params.calc_round_trip_fee(entry_price, exit_price) * size;
         let net_pnl = gross_pnl - fee;
 
         self.daily_pnl += net_pnl;
@@ -364,7 +281,6 @@ impl LiveExecutor {
             self.win_count += 1;
         }
 
-        let side_label = if is_long { "LONG" } else { "SHORT" };
         let win_rate = (self.win_count as f64 / self.trade_count as f64) * 100.0;
         println!(
             "  <<< [CLOSE {:<5}] {:.0} -> {:.0} | PnL: {:+.2} JPY [{}] | Daily: {:+.2} | Total: {:+.2} (WR: {:.1}%)",
@@ -413,9 +329,11 @@ impl LiveExecutor {
             fs::create_dir_all(parent)?;
         }
 
-        let is_new_file =
-            !path.exists() || fs::metadata(path).map(|m| m.len() == 0).unwrap_or(true);
-        let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+        let is_new_file = !path.exists() || fs::metadata(path).map(|m| m.len() == 0).unwrap_or(true);
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
 
         if is_new_file {
             writeln!(
@@ -468,7 +386,7 @@ impl LiveExecutor {
     }
 
     pub fn position_label(&self) -> String {
-        match &self.state {
+        match &self.engine.state {
             PositionState::Flat => "FLAT".to_string(),
             PositionState::Long { entry_price, .. } => format!("LONG@{:.0}", entry_price),
             PositionState::Short { entry_price, .. } => format!("SHORT@{:.0}", entry_price),
