@@ -1,6 +1,7 @@
 pub mod bar_builder;
 pub mod client;
 pub mod executor;
+pub mod report;
 
 use anyhow::Result;
 use std::time::Duration;

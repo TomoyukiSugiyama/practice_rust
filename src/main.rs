@@ -21,6 +21,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let account = AccountConfig::default();
 
     match mode {
+        "live-report" => {
+            //   cargo run -- live-report                     -> 全レコード集計
+            //   cargo run -- live-report --mode DRY_RUN      -> ドライランのみ集計
+            //   cargo run -- live-report --mode REAL         -> 本番トレードのみ集計
+            let csv_path = args
+                .windows(2)
+                .find(|w| w[0] == "--file")
+                .map(|w| w[1].as_str())
+                .unwrap_or(live::report::DEFAULT_REPORT_CSV);
+
+            let mode_filter = args
+                .windows(2)
+                .find(|w| w[0] == "--mode")
+                .map(|w| w[1].as_str());
+
+            live::report::run_live_report(csv_path, mode_filter)?;
+        }
         "live" => {
             //   cargo run -- live                      -> DRY-RUN (デフォルト)
             //   cargo run -- live --dry-run            -> DRY-RUN
