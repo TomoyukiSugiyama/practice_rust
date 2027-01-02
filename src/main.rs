@@ -2,6 +2,7 @@ mod backtest;
 mod bitflyer;
 mod config;
 mod indicator;
+mod live;
 mod plot;
 mod position;
 mod signal;
@@ -10,15 +11,47 @@ mod strategy;
 
 use std::error::Error;
 
-use crate::config::{AccountConfig, StrategyParams};
+use crate::{config::{AccountConfig, StrategyParams}, live::executor::LiveConfig};
 
-fn main() -> Result<(), Box<dyn Error>> {
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
     let mode = args.get(1).map(|s| s.as_str()).unwrap_or("single");
     let params = StrategyParams::default();
     let account = AccountConfig::default();
 
     match mode {
+        "live" => {
+            //   cargo run -- live                      -> DRY-RUN (デフォルト)
+            //   cargo run -- live --dry-run            -> DRY-RUN
+            //   cargo run -- live --real               -> 本番モード (要 BITFLYER_API_KEY / SECRET)
+            //   cargo run -- live --product BTC_JPY    -> 取引ペア指定 (デフォルト: FX_BTC_JPY)
+            let is_real = args.iter().any(|a| a == "--real");
+            let product_code = args
+                .windows(2)
+                .find(|w| w[0] == "--product")
+                .map(|w| w[1].clone())
+                .unwrap_or_else(|| "FX_BTC_JPY".to_string());
+
+            let params = StrategyParams::default();
+            let account = AccountConfig::default();
+
+            let live_cfg = LiveConfig {
+                product_code,
+                dry_run: !is_real,
+                fixed_lot: account.min_lot,
+                daily_loss_limit_jpy: account.initial_capital * 0.03, // 20,000円の3% = 600円
+                poll_interval_secs: 3,
+            };
+
+            if is_real {
+                println!(
+                    "⚠️  警告: 本番（REAL）モードで起動します。実際に bitFlyer へ注文が送信されます。"
+                );
+            }
+
+            live::run_live_bot(live_cfg, params, account).await?;
+        }
         "bf" => {
             let mins: i64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(360);
             let csv_path = "data/bitflyer_fx_btc_1m.csv";
