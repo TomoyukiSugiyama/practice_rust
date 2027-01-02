@@ -4,4 +4,5 @@ outputs/*
 secret.json
 prod.env
 data/bitflyer_fx_btc_1m.csv
+data/btcusdt_1m_1y.csv
 data/oos_10d.csv
