@@ -47,7 +47,7 @@ pub struct LiveExecutor {
     pub live_cfg: LiveConfig,
     pub params: StrategyParams,
     pub state: PositionState,
-    pub bars_since_exit: usize,
+    pub cooldown_remaining: usize,
     pub current_day: NaiveDate,
     pub daily_pnl: f64,
     pub total_pnl: f64,
@@ -62,7 +62,7 @@ impl LiveExecutor {
             live_cfg,
             params,
             state: PositionState::Flat,
-            bars_since_exit: 999,
+            cooldown_remaining: 0,
             current_day: to_jst(Utc::now()).date_naive(),
             daily_pnl: 0.0,
             total_pnl: 0.0,
@@ -110,6 +110,10 @@ impl LiveExecutor {
             return Ok(());
         };
 
+        if self.cooldown_remaining > 0 {
+            self.cooldown_remaining -= 1;
+        }
+
         let bar_jst = to_jst(curr_bar.timestamp);
         let bar_day = bar_jst.date_naive();
         if bar_day != self.current_day {
@@ -146,13 +150,14 @@ impl LiveExecutor {
         let curr_m = &momentum[m_len - 1];
 
         println!(
-            "[Bar {} JST] Close: {:.0} | Mom: {:+.5} | ATR: {:.3}% | Sig: {:?} | Pos: {}",
+            "[Bar {} JST] Close: {:.0} | Mom: {:+.5} | ATR: {:.3}% | Sig: {:?} | Pos: {} (CD:{})",
             bar_jst.format("%Y-%m-%d %H:%M"),
             curr_bar.close,
             curr_m.momentum,
             curr_m.atr_pct * 100.0,
             latest_signal,
-            self.position_label()
+            self.position_label(),
+            self.cooldown_remaining
         );
 
         match &self.state {
@@ -172,6 +177,7 @@ impl LiveExecutor {
 
                 if is_stop_loss || is_take_profit || is_reverse {
                     let reason = if is_stop_loss {
+                        self.cooldown_remaining = self.params.cooldown_bars;
                         "StopLoss"
                     } else if is_take_profit {
                         "TakeProfit"
@@ -192,22 +198,8 @@ impl LiveExecutor {
                         reason,
                     );
                     self.state = PositionState::Flat;
-                    self.bars_since_exit = 0;
 
                     self.check_kill_switch(client).await?;
-
-                    if !is_stop_loss && !self.halted_today && is_reverse {
-                        let lot = self.live_cfg.fixed_lot;
-                        let new_entry = self
-                            .execute_order(client, "SELL", lot, curr_bar.close)
-                            .await?;
-                        self.state = PositionState::Short {
-                            entry_price: new_entry,
-                            entry_time: curr_bar.timestamp,
-                            size: lot,
-                        };
-                        println!("  >>> [ENTRY SHORT] {:.3} BTC @ {:.0} JPY", lot, new_entry);
-                    }
                     return Ok(());
                 }
             }
@@ -227,6 +219,7 @@ impl LiveExecutor {
 
                 if is_stop_loss || is_take_profit || is_reverse {
                     let reason = if is_stop_loss {
+                        self.cooldown_remaining = self.params.cooldown_bars;
                         "StopLoss"
                     } else if is_take_profit {
                         "TakeProfit"
@@ -247,33 +240,13 @@ impl LiveExecutor {
                         reason,
                     );
                     self.state = PositionState::Flat;
-                    self.bars_since_exit = 0;
 
                     self.check_kill_switch(client).await?;
-
-                    if !is_stop_loss && !self.halted_today && is_reverse {
-                        let lot = self.live_cfg.fixed_lot;
-                        let new_entry = self
-                            .execute_order(client, "BUY", lot, curr_bar.close)
-                            .await?;
-                        self.state = PositionState::Long {
-                            entry_price: new_entry,
-                            entry_time: curr_bar.timestamp,
-                            size: lot,
-                        };
-                        println!("  >>> [ENTRY LONG ] {:.3} BTC @ {:.0} JPY", lot, new_entry);
-                    }
                     return Ok(());
                 }
             }
             PositionState::Flat => {
-                self.bars_since_exit += 1;
-
-                if self.halted_today {
-                    return Ok(());
-                }
-
-                if self.bars_since_exit < self.params.cooldown_bars {
+                if self.halted_today || self.cooldown_remaining > 0 {
                     return Ok(());
                 }
 
